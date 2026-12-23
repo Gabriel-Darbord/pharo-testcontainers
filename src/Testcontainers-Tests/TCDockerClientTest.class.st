@@ -60,6 +60,17 @@ TCDockerClientTest >> tearDown [
 ]
 
 { #category : 'tests' }
+TCDockerClientTest >> testAnswerThatIsCut [
+	"Docker can be stopped while it answers. What came until then is not the answer, even when it can be read."
+
+	self
+		should: [
+		(self clientAnswered: 'HTTP/1.1 200 OK<r><n>Content-Length: 50<r><n><r><n>{"ApiVersion":"1.41"}' expandMacros) version ]
+		raise: TCDockerNotAnswering
+		withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'closed the connection') ]
+]
+
+{ #category : 'tests' }
 TCDockerClientTest >> testImageThatDoesNotExist [
 
 	| client |

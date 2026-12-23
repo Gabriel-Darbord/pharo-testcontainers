@@ -41,7 +41,11 @@ The limit is for the whole wait. A command or an HTTP answer that has begun is e
 the time is over, even when it goes on writing.
 
 A wait for an HTTP status does not read the body of the answer. A `condition:` receives the
-whole body, in memory. A text that does not fit its encoding is read as Latin-1.
+whole body, in memory. A text that does not fit its encoding is read as Latin-1. An answer
+that cannot be read to its end, for example because the service closed the connection in the
+middle, is no answer yet: the condition does not see it. Only an answer without a
+`Content-Length` and without chunks does not tell where it ends. It is then taken as whole
+when the connection is closed.
 
 ## When it goes wrong
 

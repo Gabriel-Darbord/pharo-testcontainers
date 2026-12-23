@@ -209,6 +209,26 @@ TCWaitTest >> testHttpAnswerThatComesSlowly [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testHttpAnswerThatIsCut [
+	"The service closes the connection in the middle of its first three answers: one with a length, one in chunks and one that is compressed. The condition only gets the whole answer that comes then."
+
+	| container bodies |
+	bodies := OrderedCollection new.
+	container := (self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
+		             copy:
+			             '#!/bin/sh<l>while read -r line && [ ${#line} -gt 1 ]; do :; done<l>echo >> /count<l>printf "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"<l>case $(cat /count | wc -l) in<l>1) printf "Content-Length: 18\r\n\r\n{\"status\"" ;;<l>2) printf "Transfer-Encoding: chunked\r\n\r\n12\r\n{\"status\"" ;;<l>3) printf "Content-Encoding: gzip\r\nContent-Length: 38\r\n\r\n"; printf "{\"status\":\"ready\"}" | gzip | head -c 20 ;;<l>*) printf "Content-Length: 18\r\n\r\n{\"status\":\"ready\"}" ;;<l>esac<l>'
+				             expandMacros
+		             to: '/answer'
+		             mode: 8r755;
+		             waitFor: ((TCWaitForHttp path: '/' port: 80) condition: [ :response |
+						              bodies add: response contents.
+						              response contents includesSubstring: 'ready' ]);
+		             start.
+	self assert: bodies asArray equals: #( '{"status":"ready"}' ).
+	self assert: (container run: 'cat /count | wc -l') output trimBoth equals: '4'
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testHttpAnswerThatIsNoText [
 	"A status needs no body. A condition gets the body, also when it is not in the encoding that is expected."
 

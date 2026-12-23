@@ -28,6 +28,15 @@ TCWaitForHttp class >> path: aPath port: aPort [
 		  yourself
 ]
 
+{ #category : 'private' }
+TCWaitForHttp >> bytesOf: aResponse from: aStream [
+	"Zinc has begun to decompress a body when it has read the header. That ends in an error of any kind when the body is cut."
+
+	^ (aResponse headers at: 'Content-Encoding' ifAbsent: [ '' ]) = 'gzip'
+		  ifTrue: [ aResponse entity stream upToEnd asByteArray ]
+		  ifFalse: [ (TCHttpBody of: aResponse on: aStream) bytes ]
+]
+
 { #category : 'accessing' }
 TCWaitForHttp >> condition: aBlock [
 	"aBlock receives the ZnResponse, with its whole body, and answers whether it is the one waited for."
@@ -58,7 +67,7 @@ TCWaitForHttp >> getFrom: aHost port: aPort within: seconds [
 			  port: aPort;
 			  path: path;
 			  get.
-		  needsBody ifTrue: [ self readBodyOf: client response ].
+		  needsBody ifTrue: [ self readBodyOf: client response from: client connection ].
 		  client response ] ensure: [ client close ]
 ]
 
@@ -71,12 +80,13 @@ TCWaitForHttp >> initialize [
 
 { #category : 'testing' }
 TCWaitForHttp >> isMetBy: aContainer within: seconds [
+	"Whatever goes wrong while the answer is read, there was no whole one. The service may give it the next time. An error of the condition goes to the user."
 
 	| hostPort response |
 	hostPort := aContainer portFor: port ifAbsent: [ ^ false ].
 	response := [ self getFrom: aContainer host port: hostPort within: seconds ]
-		            on: NetworkError , ZnParseError , ZnIncomplete
-		            do: [ :error | ^ self notYet: 'there was no HTTP answer, but ' , error class name ].
+		            on: Error
+		            do: [ :error | ^ self notYet: 'there was no whole HTTP answer, but ' , error class name ].
 	^ (condition value: response) or: [ self notYet: 'the answer had the status ' , response code asString ]
 ]
 
@@ -94,12 +104,12 @@ TCWaitForHttp >> prepare: aContainer [
 ]
 
 { #category : 'private' }
-TCWaitForHttp >> readBodyOf: aResponse [
+TCWaitForHttp >> readBodyOf: aResponse from: aStream [
 	"Zinc refuses a large body, and a text with a byte that does not fit its encoding. Neither says anything about the service, so both are read here."
 
 	| type bytes |
 	type := aResponse contentType ifNil: [ ZnMimeType textPlain ].
-	bytes := aResponse entity ifNil: [ #[  ] ] ifNotNil: [ :entity | entity stream upToEnd asByteArray ].
+	bytes := aResponse entity ifNil: [ #[  ] ] ifNotNil: [ self bytesOf: aResponse from: aStream ].
 	aResponse entity: (type isBinary
 			 ifTrue: [ ZnByteArrayEntity with: bytes type: type ]
 			 ifFalse: [
