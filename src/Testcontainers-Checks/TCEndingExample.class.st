@@ -117,9 +117,7 @@ TCEndingExample >> setUp [
 	| container volume |
 	super setUp.
 	isWaiting := false.
-	container := TCPostgreSQL new
-		             network: TCNetwork new alias: 'database';
-		             start.
+	container := self startedContainer.
 	volume := (container details at: 'Mounts') first at: 'Name'.
 	self class sayAndWait: (' ' join: {
 				 'started'.
@@ -135,6 +133,23 @@ TCEndingExample >> signalsAnErrorInSetUp [
 	"See #setUp."
 
 	
+]
+
+{ #category : 'private' }
+TCEndingExample >> startedContainer [
+	"The result of a test does not keep its error. So say here why nothing started, for the script to show it."
+
+	^ [
+		  TCPostgreSQL new
+			  network: TCNetwork new alias: 'database';
+			  start ]
+		  on: Error
+		  do: [ :error |
+				  Stdio stdout
+					  nextPutAll: error description;
+					  lf;
+					  flush.
+				  error pass ]
 ]
 
 { #category : 'helpers' }

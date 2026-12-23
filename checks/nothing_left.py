@@ -70,7 +70,7 @@ def image(arguments, code):
     """A process of the image, which does not outlive this script."""
     command = [arguments.vm, "--headless", arguments.image, "eval", code]
     process = subprocess.Popen(
-        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
     try:
         yield process
@@ -79,15 +79,21 @@ def image(arguments, code):
         process.wait()
 
 
+class ExampleFailed(Exception):
+    pass
+
+
 def next_line(process, word):
     """The words after `word` in the next line the example says. It then waits for go_on."""
+    said = []
     for line in process.stdout:
+        said.append(line)
         words = line.split()
         if words and words[0] in ("started", "ended"):
             if words[0] == word:
                 return words[1:]
             break
-    raise SystemExit(f"The example did not say {word!r}")
+    raise ExampleFailed(f"the example did not say {word!r}, but:\n{''.join(said)}")
 
 
 def go_on(process):
@@ -140,7 +146,12 @@ def main():
             for ending, some in plays.items()
         }
     for ending, some in running.items():
-        seconds = [each for one in some for each in one.result()]
+        try:
+            seconds = [each for one in some for each in one.result()]
+        except ExampleFailed as failure:
+            good = False
+            print(f"{ending}: {failure}", flush=True)
+            continue
         gone = [each for each in seconds if each is not None]
         good = good and len(gone) == arguments.times
         slowest = f", the slowest after {max(gone):.1f} s" if gone else ""

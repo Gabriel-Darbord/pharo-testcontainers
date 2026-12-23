@@ -43,7 +43,7 @@ jobs:
           test -n "$image" && test -n "$vm"
           printf 'image=%s\nvm=%s\n' "$image" "$vm" >> "$GITHUB_OUTPUT"
       - name: Nothing is left after any ending
-        run: python3 checks/nothing_left.py --times 2 "${{ steps.pharo.outputs.vm }}" "${{ steps.pharo.outputs.image }}"
+        run: python3 checks/nothing_left.py --times 10 "${{ steps.pharo.outputs.vm }}" "${{ steps.pharo.outputs.image }}"
       - name: Two images at once
         run: python3 checks/two_at_once.py --times 1 "${{ steps.pharo.outputs.vm }}" "${{ steps.pharo.outputs.image }}"
       - name: The same as testcontainers-python
