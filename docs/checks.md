@@ -19,6 +19,9 @@ in `setUp`, runs out of time, has its process terminated; the image quits, ends 
 quitting, or is ended with `kill -9`. It also looks whether the other containers on the
 machine still run, with the same start time.
 
+Each ending has a session of its own, so the script runs some of them at the same time:
+four, or the number given with `--at-once`.
+
 ## Two at once
 
 ```sh

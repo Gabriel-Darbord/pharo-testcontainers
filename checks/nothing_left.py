@@ -1,6 +1,6 @@
 """End a test in each way it can end, and look at what is left in Docker.
 
-    python nothing_left.py [--times 10] VM IMAGE
+    python nothing_left.py [--times 10] [--at-once 4] VM IMAGE
 
 VM is the program of the virtual machine, and IMAGE an image that holds the group
 `Checks` of the baseline. The endings are the methods of TCEndingExample.
@@ -8,15 +8,17 @@ VM is the program of the virtual machine, and IMAGE an image that holds the grou
 Nothing is removed here. What the session created is looked up by its label, and the
 volume of its container by the name Docker gave to it, for at most a minute. The exit
 code is 1 when something is left, or when a container that was there before changed.
+
+Each ending has a session of its own, so several run at once: most of the time is spent
+waiting for Ryuk.
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import json
-import pathlib
 import subprocess
 import sys
-import tempfile
 import time
 
 LIMIT = 60
@@ -59,7 +61,7 @@ def seconds_until_nothing_is_left(names):
         if time.monotonic() - start > LIMIT:
             print("  LEFT:", *found)
             return None
-        time.sleep(0.2)
+        time.sleep(0.5)
     return time.monotonic() - start
 
 
@@ -67,7 +69,9 @@ def seconds_until_nothing_is_left(names):
 def image(arguments, code):
     """A process of the image, which does not outlive this script."""
     command = [arguments.vm, "--headless", arguments.image, "eval", code]
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    process = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+    )
     try:
         yield process
     finally:
@@ -76,7 +80,7 @@ def image(arguments, code):
 
 
 def next_line(process, word):
-    """The words after `word` in the next line the example says."""
+    """The words after `word` in the next line the example says. It then waits for go_on."""
     for line in process.stdout:
         words = line.split()
         if words and words[0] in ("started", "ended"):
@@ -84,6 +88,11 @@ def next_line(process, word):
                 return words[1:]
             break
     raise SystemExit(f"The example did not say {word!r}")
+
+
+def go_on(process):
+    process.stdin.write("\n")
+    process.stdin.flush()
 
 
 def started(process, ending):
@@ -94,25 +103,24 @@ def started(process, ending):
 
 
 def play_in_one_image(arguments, ending):
-    with tempfile.TemporaryDirectory() as answers:
-        code = f"TCEndingExample play: #{ending} times: {arguments.times} answersIn: '{answers}'"
-        with image(arguments, code) as process:
-            for index in range(arguments.times):
-                names = started(process, ending)
-                next_line(process, "ended")
-                yield seconds_until_nothing_is_left(names)
-                pathlib.Path(answers, f"{ending}-{index + 1}").touch()
-            process.wait()
-
-
-def play_in_one_image_each(arguments, ending):
-    for _ in range(arguments.times):
-        with image(arguments, f"TCEndingExample playOnce: #{ending}") as process:
+    with image(arguments, f"TCEndingExample play: #{ending} times: {arguments.times}") as process:
+        for _ in range(arguments.times):
             names = started(process, ending)
-            if ending == "isKilled":
-                process.kill()
-            process.wait()
+            go_on(process)
+            next_line(process, "ended")
             yield seconds_until_nothing_is_left(names)
+            go_on(process)
+
+
+def play_in_an_image_of_its_own(arguments, ending):
+    with image(arguments, f"TCEndingExample playOnce: #{ending}") as process:
+        names = started(process, ending)
+        if ending == "isKilled":
+            process.kill()
+        else:
+            go_on(process)
+        process.wait()
+        yield seconds_until_nothing_is_left(names)
 
 
 def main():
@@ -120,12 +128,19 @@ def main():
     parser.add_argument("vm")
     parser.add_argument("image")
     parser.add_argument("--times", type=int, default=10)
+    parser.add_argument("--at-once", type=int, default=4)
     arguments = parser.parse_args()
     before = containers()
     good = True
-    for ending in IN_ONE_IMAGE + ONE_IMAGE_EACH:
-        play = play_in_one_image if ending in IN_ONE_IMAGE else play_in_one_image_each
-        seconds = list(play(arguments, ending))
+    with concurrent.futures.ThreadPoolExecutor(arguments.at_once) as pool:
+        plays = {ending: [(play_in_one_image, ending)] for ending in IN_ONE_IMAGE}
+        plays |= {ending: [(play_in_an_image_of_its_own, ending)] * arguments.times for ending in ONE_IMAGE_EACH}
+        running = {
+            ending: [pool.submit(lambda play, name: list(play(arguments, name)), *each) for each in some]
+            for ending, some in plays.items()
+        }
+    for ending, some in running.items():
+        seconds = [each for one in some for each in one.result()]
         gone = [each for each in seconds if each is not None]
         good = good and len(gone) == arguments.times
         slowest = f", the slowest after {max(gone):.1f} s" if gone else ""

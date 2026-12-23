@@ -1,9 +1,9 @@
 "
 I end in each way a test, or the whole image, can end. The script checks/nothing_left.py runs me from outside and looks at what is left in Docker. My methods do not start with test, so that nothing else runs them.
 
-My container is a PostgreSQL, because its image has a volume, and it is on a network.
+My container is a PostgreSQL, because its image has a volume, and it is on a network. I say on the standard output what I did, and wait for a line on the standard input.
 
-	TCEndingExample play: #passes times: 10 answersIn: '/tmp/answers'
+	TCEndingExample play: #passes times: 10.
 	TCEndingExample playOnce: #quits
 "
 Class {
@@ -28,20 +28,15 @@ TCEndingExample class >> end: aTestCase [
 ]
 
 { #category : 'running' }
-TCEndingExample class >> play: aSelector times: anInteger answersIn: aDirectory [
-	"After each test, wait until the script has looked, which it says with a file. This image is still alive then, so what is gone was removed by the end of the test alone."
+TCEndingExample class >> play: aSelector times: anInteger [
+	"This image is still alive when the script looks at what is left of a test. So what is gone was removed by the end of the test alone."
 
-	1 to: anInteger do: [ :index |
-			| session answer |
+	anInteger timesRepeat: [
+			| session |
 			session := TCSession new.
-			answer := aDirectory asFileReference / ('' join: {
-					           aSelector.
-					           '-'.
-					           index asString }).
 			TCSession use: session during: [
 					self end: (self selector: aSelector).
-					self say: 'ended'.
-					[ answer exists ] whileFalse: [ 50 milliSeconds wait ].
+					self sayAndWait: 'ended'.
 					session close ] ]
 ]
 
@@ -53,12 +48,14 @@ TCEndingExample class >> playOnce: aSelector [
 ]
 
 { #category : 'private' }
-TCEndingExample class >> say: aString [
+TCEndingExample class >> sayAndWait: aString [
+	"The script answers with one line."
 
 	Stdio stdout
 		nextPutAll: aString;
 		lf;
-		flush
+		flush.
+	Stdio stdin next
 ]
 
 { #category : 'examples' }
@@ -115,7 +112,7 @@ TCEndingExample >> runsOutOfTime [
 
 { #category : 'running' }
 TCEndingExample >> setUp [
-	"Say what the script has to look for: the session, the container and its volume. Then give it the time to see that they are there."
+	"Say what the script has to look for: the session, the container and its volume. Go on when it saw that they are there."
 
 	| container volume |
 	super setUp.
@@ -124,13 +121,12 @@ TCEndingExample >> setUp [
 		             network: TCNetwork new alias: 'database';
 		             start.
 	volume := (container details at: 'Mounts') first at: 'Name'.
-	self class say: (' ' join: {
+	self class sayAndWait: (' ' join: {
 				 'started'.
 				 testSelector.
 				 TCSession current id.
 				 container id.
 				 volume }).
-	2 seconds wait.
 	testSelector = #signalsAnErrorInSetUp ifTrue: [ self error: 'on purpose' ]
 ]
 
