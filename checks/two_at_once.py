@@ -27,7 +27,8 @@ def main():
     parser.add_argument("image")
     parser.add_argument("--times", type=int, default=10)
     arguments = parser.parse_args()
-    command = [arguments.vm, "--headless", arguments.image, "eval", CODE]
+    # Pharo writes a file of preferences. Several images that do it first on a new computer disturb each other.
+    command = [arguments.vm, "--headless", arguments.image, "--no-default-preferences", "eval", CODE]
     good = True
     for index in range(arguments.times):
         both = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in "12"]

@@ -68,7 +68,8 @@ def seconds_until_nothing_is_left(names):
 @contextlib.contextmanager
 def image(arguments, code):
     """A process of the image, which does not outlive this script."""
-    command = [arguments.vm, "--headless", arguments.image, "eval", code]
+    # Pharo writes a file of preferences. Several images that do it first on a new computer disturb each other.
+    command = [arguments.vm, "--headless", arguments.image, "--no-default-preferences", "eval", code]
     process = subprocess.Popen(
         command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
