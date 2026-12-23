@@ -65,6 +65,10 @@ log in to registries. For an image that needs a login, run `docker pull` first.
 Docker chooses the name of a container and its ports on the host. So two images, or
 two agents, can run the same tests at the same time.
 
+The library asks for a port from 32768 to 49151. macOS and Windows give the ports above
+these to their programs. There Docker runs in a virtual machine, and does not always see
+that such a port is taken. Then the client of a test would talk to another program.
+
 Docker publishes the ports on all the network interfaces of the machine, as the
 other Testcontainers libraries do. On a network you do not trust, give the address
 yourself:
@@ -72,7 +76,7 @@ yourself:
 ```smalltalk
 container customize: [ :request |
 	(request at: 'HostConfig') at: 'PortBindings' put: {
-		('6379/tcp' -> { { ('HostIp' -> '127.0.0.1'). ('HostPort' -> '') } asDictionary }) } asDictionary ]
+		('6379/tcp' -> { { ('HostIp' -> '127.0.0.1'). ('HostPort' -> '32768-49151') } asDictionary }) } asDictionary ]
 ```
 
 `customize:` receives the body of the request that

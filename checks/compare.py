@@ -29,6 +29,7 @@ EXPLAINED_FIELDS = [
     (r"Config\.Labels\.org\.testcontainers\.lang", "pharo", "python", OWN_LABELS),
     (r"Config\.Labels\.org\.testcontainers\.session-id", IDENTIFIER, IDENTIFIER, OWN_LABELS),
     (r"Config\.Labels\.org\.testcontainers\.version", "absent", r"4\.15\.0", OWN_LABELS),
+    (r"HostConfig\.PortBindings\..*\.HostPort", "32768-49151", "", "Pharo asks for a port that macOS and Windows do not give to their programs, Python for any"),
     (r"Config\.AttachStd(out|err)", "False", "True", "docker-py asks for the streams when it creates a container, but does not read them; the program sees no difference"),
 ]
 

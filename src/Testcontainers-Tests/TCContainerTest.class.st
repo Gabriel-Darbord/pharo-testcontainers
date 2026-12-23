@@ -199,6 +199,22 @@ TCContainerTest >> testNotStarted [
 ]
 
 { #category : 'tests - running' }
+TCContainerTest >> testPortIsNoneThatProgramsGet [
+	"macOS and Windows give their programs the ports from 49152 on. A Docker in a virtual machine does not see that such a port is taken, and the test would talk to that program."
+
+	| container |
+	container := (TCContainer image: TCTestImages alpine)
+		             command: 'echo up; sleep 600';
+		             exposePort: 80;
+		             exposePort: 81;
+		             waitForLog: 'up';
+		             start.
+	self deny: (container portFor: 80) equals: (container portFor: 81).
+	#( 80 81 ) do: [ :each |
+		self assert: ((container portFor: each) between: 32768 and: 49151) description: (container portFor: each) asString ]
+]
+
+{ #category : 'tests - running' }
 TCContainerTest >> testPortThatIsNotExposed [
 
 	| container |

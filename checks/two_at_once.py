@@ -31,7 +31,7 @@ def main():
     command = [arguments.vm, "--headless", arguments.image, "--no-default-preferences", "eval", CODE]
     good = True
     for index in range(arguments.times):
-        both = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in "12"]
+        both = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace") for _ in "12"]
         for name, process in zip("AB", both):
             output, errors = process.communicate()
             found = re.search(r"(\d+) ran, (\d+) passed", output)

@@ -260,14 +260,20 @@ TCContainer >> host [
 
 { #category : 'private' }
 TCContainer >> hostDescription [
-	"An empty port of the host lets Docker choose one."
 
 	| description |
 	description := {
-		               ('PortBindings' -> (self portsWith: [ { { ('HostPort' -> '') } asDictionary } ])).
+		               ('PortBindings' -> (self portsWith: [ { { ('HostPort' -> self hostPortRange) } asDictionary } ])).
 		               ('Mounts' -> mounts asArray) } asDictionary.
 	networks ifNotEmpty: [ description at: 'NetworkMode' put: networks keys first id ].
 	^ description
+]
+
+{ #category : 'private' }
+TCContainer >> hostPortRange [
+	"Docker chooses a free port among these. Without a range, it also takes those from 49152 on, which macOS and Windows give to their programs. A Docker in a virtual machine does not see that one of them is taken: then a program that has nothing to do with the container answers on its port."
+
+	^ '32768-49151'
 ]
 
 { #category : 'accessing' }
