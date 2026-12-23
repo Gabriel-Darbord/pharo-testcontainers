@@ -12,3 +12,9 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Errors'
 }
+
+{ #category : 'testing' }
+TCError >> isDockerUnavailable [
+
+	^ false
+]

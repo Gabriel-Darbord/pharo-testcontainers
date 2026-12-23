@@ -26,3 +26,40 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'SUnit'
 }
+
+{ #category : 'accessing' }
+TCTestService class >> current [
+	"The one of the test that runs, or nil outside of a test."
+
+	| execution |
+	execution := CurrentExecutionEnvironment value.
+	^ execution isTest ifTrue: [ execution findService: self ifAbsent: [ nil ] ]
+]
+
+{ #category : 'registering' }
+TCTestService >> addContainer: aContainer [
+
+	containers add: aContainer
+]
+
+{ #category : 'registering' }
+TCTestService >> addNetwork: aNetwork [
+
+	networks add: aNetwork
+]
+
+{ #category : 'controlling' }
+TCTestService >> cleanUpAfterTest [
+	"SUnit sends me this message in every case: the test passed, failed, ran out of time or was terminated."
+
+	[ containers isEmpty ] whileFalse: [ containers removeFirst stop ].
+	[ networks isEmpty ] whileFalse: [ networks removeFirst remove ]
+]
+
+{ #category : 'initialization' }
+TCTestService >> initialize [
+
+	super initialize.
+	containers := OrderedCollection new.
+	networks := OrderedCollection new
+]

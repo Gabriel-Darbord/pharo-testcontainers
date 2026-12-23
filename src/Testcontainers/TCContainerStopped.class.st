@@ -12,3 +12,12 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Errors'
 }
+
+{ #category : 'signaling' }
+TCContainerStopped class >> signalFor: aContainer waitingFor: aWait [
+
+	^ self
+		  signalFor: aContainer
+		  waitingFor: aWait
+		  what: ' stopped with the exit code ' , ((aContainer details at: 'State') at: 'ExitCode') asString , ' before it was ready'
+]

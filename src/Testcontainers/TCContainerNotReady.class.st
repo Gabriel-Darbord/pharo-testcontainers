@@ -15,3 +15,29 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Errors'
 }
+
+{ #category : 'signaling' }
+TCContainerNotReady class >> signalFor: aContainer waitingFor: aWait what: aString [
+	"aString says what happened, after the name of the container."
+
+	^ self new
+		  container: aContainer;
+		  signal: (String streamContents: [ :stream |
+						   stream << 'The container of ' << aContainer image << aString << '. It waited for ' << aWait description << '.'.
+						   aWait observation ifNotNil: [ :observation | stream << ' The last time: ' << observation << '.' ].
+						   stream
+							   lf;
+							   << aContainer endOfLog ])
+]
+
+{ #category : 'accessing' }
+TCContainerNotReady >> container [
+
+	^ container
+]
+
+{ #category : 'accessing' }
+TCContainerNotReady >> container: aContainer [
+
+	container := aContainer
+]

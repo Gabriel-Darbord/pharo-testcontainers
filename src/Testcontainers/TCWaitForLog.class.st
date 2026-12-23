@@ -17,3 +17,59 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Waiting'
 }
+
+{ #category : 'instance creation' }
+TCWaitForLog class >> line: aString [
+
+	^ self new
+		  description: 'a line of its log with the text ' , aString printString condition: [ :line | line includesSubstring: aString ];
+		  yourself
+]
+
+{ #category : 'instance creation' }
+TCWaitForLog class >> regex: aString [
+
+	| matcher |
+	matcher := aString asRegex.
+	^ self new
+		  description: 'a line of its log that matches the regular expression ' , aString printString
+		  condition: [ :line | matcher search: line ];
+		  yourself
+]
+
+{ #category : 'accessing' }
+TCWaitForLog >> description [
+
+	^ times = 1
+		  ifTrue: [ description ]
+		  ifFalse: [ String streamContents: [ :stream | stream << description << ', ' << times asString << ' times' ] ]
+]
+
+{ #category : 'initialization' }
+TCWaitForLog >> description: aString condition: aBlock [
+
+	description := aString.
+	condition := aBlock
+]
+
+{ #category : 'initialization' }
+TCWaitForLog >> initialize [
+
+	super initialize.
+	times := 1
+]
+
+{ #category : 'testing' }
+TCWaitForLog >> isMetBy: aContainer within: seconds [
+
+	| count |
+	count := aContainer log lines count: condition.
+	^ count >= times or: [ self notYet: 'there were ' , count asString , ' such lines' ]
+]
+
+{ #category : 'accessing' }
+TCWaitForLog >> times: anInteger [
+	"How many lines are needed, 1 by default. Some services say that they are ready, start again, and say it again."
+
+	times := anInteger
+]

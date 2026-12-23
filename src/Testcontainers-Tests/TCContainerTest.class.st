@@ -1,0 +1,263 @@
+"
+I test the description of a container and what one asks from a running one, with a real Docker. My containers are removed by TCTestService, as those of any test.
+"
+Class {
+	#name : 'TCContainerTest',
+	#superclass : 'TestCase',
+	#category : 'Testcontainers-Tests-Containers',
+	#package : 'Testcontainers-Tests',
+	#tag : 'Containers'
+}
+
+{ #category : 'helpers' }
+TCContainerTest >> alpine [
+	"A container that does nothing, for a time longer than any test."
+
+	^ (TCContainer image: TCTestImages alpine) command: #( 'sleep' '600' )
+]
+
+{ #category : 'helpers' }
+TCContainerTest >> nginx [
+
+	^ (TCContainer image: TCTestImages nginx) exposePort: 80
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCommand [
+
+	| container |
+	container := (TCContainer image: TCTestImages alpine)
+		             command: 'echo to the output; echo to the errors >&2; sleep 600';
+		             waitForLog: 'to the errors';
+		             start.
+	self assert: container log output equals: 'to the output<l>' expandMacros.
+	self assert: container log errorOutput equals: 'to the errors<l>' expandMacros
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCopyBytesAndText [
+
+	| container |
+	container := self alpine
+		             copy: 'héllo' to: '/some/new directory/text';
+		             copy: #[ 0 255 10 ] to: '/bytes';
+		             copy: '#!/bin/sh<l>echo it runs' expandMacros to: '/program' mode: 8r755;
+		             start.
+	self assert: (container run: #( 'cat' '/some/new directory/text' )) output equals: 'héllo'.
+	self assert: (container contentsOfFile: '/bytes') equals: #[ 0 255 10 ].
+	self assert: (container run: #( '/program' )) output equals: 'it runs<l>' expandMacros
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCopyDirectory [
+
+	| directory container |
+	directory := FileSystem memory root / 'configuration'.
+	(directory / 'inner') ensureCreateDirectory.
+	directory / 'one' writeStreamDo: [ :stream | stream << '1' ].
+	directory / 'inner' / 'two' writeStreamDo: [ :stream | stream << '2' ].
+	container := self alpine
+		             copyFile: directory to: '/etc/mine';
+		             copyFile: directory / 'one' to: '/etc/first';
+		             start.
+	self assert: (container run: 'cat /etc/mine/one /etc/mine/inner/two /etc/first') output equals: '121'
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCopyToALongPath [
+
+	| path container |
+	path := '/' , ('directory/' repeat: 20).
+	container := self alpine
+		             copy: 'deep' to: path , 'file';
+		             start.
+	self assert: (container contentsOfFile: path , 'file') equals: 'deep' asByteArray
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCustomize [
+
+	| container |
+	container := self alpine
+		             customize: [ :request |
+				             request at: 'Hostname' put: 'by-hand'.
+				             request at: 'Labels' put: Dictionary new ];
+		             start.
+	self assert: (container run: #( 'hostname' )) output equals: 'by-hand<l>' expandMacros.
+	self assertCollection: (TCSession current client containersLabelled: TCSession current label) includesAll: { container id }
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testEntrypointAndEnvironment [
+
+	| container |
+	container := (TCContainer image: TCTestImages alpine)
+		             entrypoint: 'echo $GREETING $NUMBER; sleep 600';
+		             environmentAt: 'GREETING' put: 'a=b c';
+		             environmentAt: 'NUMBER' put: 42;
+		             waitForLog: '42';
+		             start.
+	self assert: container log output equals: 'a=b c 42<l>' expandMacros
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testImageNameNeedsAVersion [
+
+	self should: [ TCContainer image: 'redis' ] raise: TCError.
+	self should: [ TCContainer image: 'localhost:5000/redis' ] raise: TCError.
+	{ 'redis:8'. 'localhost:5000/redis:8'. 'redis@sha256:0123' } do: [ :each |
+		self assert: (TCContainer image: each) image equals: each ]
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testImageThatDoesNotExist [
+
+	self should: [ (TCContainer image: 'pharo-testcontainers/no-such-image:1.0') start ] raise: TCImageNotFound
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testLabels [
+
+	| container labels |
+	container := self alpine
+		             labelAt: 'purpose' put: 'a test';
+		             start.
+	labels := (container details at: 'Config') at: 'Labels'.
+	self assert: (labels at: 'purpose') equals: 'a test'.
+	self assert: (labels at: 'org.testcontainers') equals: 'true'.
+	self assert: (labels at: 'org.testcontainers.session-id') equals: TCSession current id.
+	self should: [ container labelAt: 'org.testcontainers.session-id' put: 'other' ] raise: TCError
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testMount [
+
+	| directory container |
+	directory := (Smalltalk imageDirectory / UUID new asString) ensureCreateDirectory.
+	[
+		directory / 'given' writeStreamDo: [ :stream | stream << 'from here' ].
+		container := self alpine
+			             mount: directory at: '/shared';
+			             start.
+		self assert: (container run: 'cat /shared/given') output equals: 'from here' ] ensure: [ directory ensureDeleteAll ]
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testNetworkAliases [
+
+	| network server client |
+	network := TCNetwork new.
+	server := self nginx
+		          copy: 'hello' to: '/usr/share/nginx/html/index.html';
+		          network: network alias: 'web';
+		          network: network alias: 'www';
+		          start.
+	client := self alpine
+		          network: network;
+		          start.
+	#( 'http://web' 'http://www' ) do: [ :each |
+			self
+				assert: (client run: {
+							 'wget'.
+							 '-qO-'.
+							 each }) output
+				equals: 'hello' ].
+	self assert: (self urlOf: server) retrieveContents equals: 'hello'
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testNotStarted [
+
+	| container |
+	container := self alpine.
+	container stop.
+	self deny: container isRunning.
+	self should: [ container log ] raise: TCContainerNotStarted.
+	self should: [ container host ] raise: TCContainerNotStarted
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testPortThatIsNotExposed [
+
+	| container |
+	container := self nginx start.
+	self
+		should: [ container portFor: 81 ]
+		raise: TCError
+		withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'exposePort:') ]
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testPortsAreChosenByDocker [
+	"Two containers with the same port at the same time."
+
+	| first second |
+	first := self nginx start.
+	second := self nginx start.
+	self deny: (first portFor: 80) equals: (second portFor: 80).
+	self denyEmpty: (self urlOf: first) retrieveContents.
+	self denyEmpty: (self urlOf: second) retrieveContents
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testRun [
+
+	| container result |
+	container := self alpine start.
+	result := container run: 'echo out; echo err >&2; exit 3'.
+	self deny: result isSuccess.
+	self assert: result exitCode equals: 3.
+	self assert: result output equals: 'out<l>' expandMacros.
+	self assert: result errorOutput equals: 'err<l>' expandMacros.
+	self assert: (container run: #( 'echo' '$HOME *' )) output equals: '$HOME *<l>' expandMacros.
+	self assert: (container run: #( 'no-such-program' )) exitCode equals: 127
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testRunMuchOutput [
+
+	self assert: (self alpine start run: 'yes | head -n 1000000') output size equals: 2000000
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testStop [
+
+	| container client id |
+	container := self alpine start.
+	id := container id.
+	client := TCSession current client.
+	self assert: container isRunning.
+	container stop.
+	self deny: container isRunning.
+	self deny: container isStarted.
+	self should: [ container id ] raise: TCContainerNotStarted.
+	self should: [ client detailsOfContainer: id ] raise: TCDockerError.
+	container stop.
+	container start.
+	self deny: container id equals: id
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testTwoNetworks [
+
+	| front back gateway |
+	front := TCNetwork new.
+	back := TCNetwork new.
+	gateway := self nginx
+		           network: front alias: 'gateway';
+		           network: back alias: 'inside';
+		           start.
+	self assert: ((self alpine
+			  network: front;
+			  start) run: #( 'nc' '-z' 'gateway' '80' )) isSuccess.
+	self assert: ((self alpine
+			  network: back;
+			  start) run: #( 'nc' '-z' 'inside' '80' )) isSuccess.
+	self assert: gateway isRunning
+]
+
+{ #category : 'helpers' }
+TCContainerTest >> urlOf: aContainer [
+
+	^ ('http://' , (aContainer addressFor: 80)) asZnUrl
+]

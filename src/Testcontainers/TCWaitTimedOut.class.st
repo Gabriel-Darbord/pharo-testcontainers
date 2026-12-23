@@ -15,3 +15,9 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Errors'
 }
+
+{ #category : 'signaling' }
+TCWaitTimedOut class >> signalFor: aContainer waitingFor: aWait after: aDuration [
+
+	^ self signalFor: aContainer waitingFor: aWait what: ' runs, but was not ready within ' , aDuration humanReadablePrintString
+]

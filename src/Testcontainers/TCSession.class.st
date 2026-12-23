@@ -26,3 +26,109 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'Containers'
 }
+
+{ #category : 'accessing' }
+TCSession class >> current [
+
+	^ current ifNil: [ current := self new ]
+]
+
+{ #category : 'registering' }
+TCSession >> addContainer: aContainer [
+
+	mutex critical: [ containers add: aContainer ]
+]
+
+{ #category : 'registering' }
+TCSession >> addNetwork: aNetwork [
+
+	mutex critical: [ networks add: aNetwork ]
+]
+
+{ #category : 'accessing' }
+TCSession >> client [
+
+	^ client ifNil: [ client := TCDockerClient new ]
+]
+
+{ #category : 'accessing' }
+TCSession >> client: aDockerClient [
+
+	client := aDockerClient
+]
+
+{ #category : 'operations' }
+TCSession >> complete: aBlock [
+	"Evaluate aBlock up to its end, even when the process that asks for it is terminated or interrupted by the time limit of a test. Otherwise a container could be created whose identifier nobody received.
+
+	The helper process starts outside of the execution environment of the test, because SUnit terminates the processes a test leaves behind."
+
+	| done result failure |
+	done := Semaphore new.
+	DefaultExecutionEnvironment beActiveDuring: [
+			[
+				[ result := aBlock value ]
+					on: Error
+					do: [ :error | failure := error ].
+				done signal ] forkAt: Processor activePriority named: 'Testcontainers' ].
+	done wait.
+	failure ifNotNil: [ failure signal ].
+	^ result
+]
+
+{ #category : 'accessing' }
+TCSession >> containers [
+
+	^ mutex critical: [ containers copy ]
+]
+
+{ #category : 'accessing' }
+TCSession >> id [
+
+	^ id
+]
+
+{ #category : 'initialization' }
+TCSession >> initialize [
+
+	super initialize.
+	id := UUID new asString.
+	containers := OrderedCollection new.
+	networks := OrderedCollection new.
+	mutex := Mutex new
+]
+
+{ #category : 'accessing' }
+TCSession >> label [
+	"The label only this session has, as Docker and Ryuk write it."
+
+	^ 'org.testcontainers.session-id=' , id
+]
+
+{ #category : 'accessing' }
+TCSession >> labels [
+	"What is put on everything this session creates. The names are the ones of the Testcontainers projects."
+
+	^ {
+		  ('org.testcontainers' -> 'true').
+		  ('org.testcontainers.lang' -> 'pharo').
+		  ('org.testcontainers.session-id' -> id) } asDictionary
+]
+
+{ #category : 'accessing' }
+TCSession >> networks [
+
+	^ mutex critical: [ networks copy ]
+]
+
+{ #category : 'registering' }
+TCSession >> removeContainer: aContainer [
+
+	mutex critical: [ containers remove: aContainer ifAbsent: [ ] ]
+]
+
+{ #category : 'registering' }
+TCSession >> removeNetwork: aNetwork [
+
+	mutex critical: [ networks remove: aNetwork ifAbsent: [ ] ]
+]

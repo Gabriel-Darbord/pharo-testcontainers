@@ -268,17 +268,18 @@ TCDockerClient >> pullTimeout [
 TCDockerClient >> readResponseFrom: aStream [
 	"Read bytes, whatever their type, up to the end Docker announces or up to the end of the connection. The usual way to read a response refuses large contents."
 
-	| response entity |
+	| response entity bytes |
 	response := ZnResponse readHeaderFrom: aStream.
-	response code = 204 ifTrue: [ ^ response ].
-	entity := ZnEntityReader new
-		          headers: response headers;
-		          stream: aStream;
-		          streaming;
-		          allowReadingUpToEnd;
-		          readEntity.
+	entity := response code = 204 ifFalse: [
+			          ZnEntityReader new
+				          headers: response headers;
+				          stream: aStream;
+				          streaming;
+				          allowReadingUpToEnd;
+				          readEntity ].
+	bytes := entity ifNil: [ #[  ] ] ifNotNil: [ entity stream upToEnd ].
 	^ response
-		  entity: (ZnByteArrayEntity with: (entity ifNil: [ #[  ] ] ifNotNil: [ entity stream upToEnd ]) type: response contentType);
+		  entity: (ZnByteArrayEntity with: bytes type: (response contentType ifNil: [ ZnMimeType applicationOctetStream ]));
 		  yourself
 ]
 
