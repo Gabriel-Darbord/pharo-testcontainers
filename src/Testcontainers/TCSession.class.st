@@ -33,6 +33,16 @@ TCSession class >> current [
 	^ current ifNil: [ current := self new ]
 ]
 
+{ #category : 'accessing' }
+TCSession class >> use: aSession during: aBlock [
+	"For tests: aSession is the current one while aBlock runs."
+
+	| previous |
+	previous := current.
+	current := aSession.
+	^ aBlock ensure: [ current := previous ]
+]
+
 { #category : 'registering' }
 TCSession >> addContainer: aContainer [
 
@@ -95,6 +105,7 @@ TCSession >> initialize [
 	id := UUID new asString.
 	containers := OrderedCollection new.
 	networks := OrderedCollection new.
+	sharedContainers := Dictionary new.
 	mutex := Mutex new
 ]
 
@@ -121,6 +132,13 @@ TCSession >> networks [
 	^ mutex critical: [ networks copy ]
 ]
 
+{ #category : 'operations' }
+TCSession >> prepare [
+	"Called before anything is created. Signal TCDockerUnavailable when there is no Docker."
+
+	self client version
+]
+
 { #category : 'registering' }
 TCSession >> removeContainer: aContainer [
 
@@ -131,4 +149,15 @@ TCSession >> removeContainer: aContainer [
 TCSession >> removeNetwork: aNetwork [
 
 	mutex critical: [ networks remove: aNetwork ifAbsent: [ ] ]
+]
+
+{ #category : 'accessing' }
+TCSession >> sharedContainerFor: aKey ifAbsentPut: aBlock [
+	"The container that lasts the whole run under aKey. aBlock starts it, the first time or when it ended since."
+
+	| container |
+	container := sharedContainers at: aKey ifAbsent: [ nil ].
+	(container isNotNil and: [ container isRunning ]) ifTrue: [ ^ container ].
+	container ifNotNil: [ container stop ].
+	^ sharedContainers at: aKey put: aBlock value
 ]

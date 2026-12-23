@@ -43,6 +43,16 @@ TCSettings class >> reset [
 ]
 
 { #category : 'accessing' }
+TCSettings class >> use: aSettings during: aBlock [
+	"For tests: aSettings are the current ones while aBlock runs."
+
+	| previous |
+	previous := current.
+	current := aSettings.
+	^ aBlock ensure: [ current := previous ]
+]
+
+{ #category : 'accessing' }
 TCSettings >> containerHost [
 	"The name or address under which this image reaches the ports of containers, or nil to let the host choose."
 

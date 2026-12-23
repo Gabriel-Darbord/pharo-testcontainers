@@ -17,7 +17,9 @@ A test class names me among its resources and asks me for the container:
 
 The container starts before the first test and is removed after the last one, as any TestResource. A subclass that answers true to #lastsWholeRun, on its class side, keeps it until the image quits: every suite of the run then uses the same container.
 
-When the container cannot start, each test that asks for it fails, or is skipped, with the reason, and the other tests run.
+What all the tests need in the container, such as tables, is prepared once in #prepareContainer:.
+
+When the container cannot start or be prepared, each test that asks for it fails, or is skipped, with the reason, and the other tests run.
 "
 Class {
 	#name : 'TCContainerResource',
@@ -30,3 +32,83 @@ Class {
 	#package : 'Testcontainers',
 	#tag : 'SUnit'
 }
+
+{ #category : 'testing' }
+TCContainerResource class >> isAbstract [
+
+	^ self == TCContainerResource
+]
+
+{ #category : 'testing' }
+TCContainerResource class >> lastsWholeRun [
+	"Whether the container is kept from one suite to the next, until the image quits."
+
+	^ false
+]
+
+{ #category : 'instance creation' }
+TCContainerResource class >> makeAvailable [
+	"A test that is run alone makes its resources available within its own time limit."
+
+	^ TCTestService withoutTimeLimitDo: [ super makeAvailable ]
+]
+
+{ #category : 'accessing' }
+TCContainerResource >> container [
+	"The running container. When it could not start, fail or skip the test that asks."
+
+	failure ifNotNil: [
+			TCTestService skipIfAskedFor: failure.
+			failure signal ].
+	^ container
+]
+
+{ #category : 'instance creation' }
+TCContainerResource >> newContainer [
+	"Answer the description of the container. I start it."
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'running' }
+TCContainerResource >> prepareContainer: aContainer [
+	"Called once, when the container is ready. A subclass can put in it what all the tests need."
+
+	
+]
+
+{ #category : 'running' }
+TCContainerResource >> setUp [
+	"SUnit ends a whole suite when a resource signals an error here. So I keep the error for the tests that ask for the container."
+
+	super setUp.
+	[
+		container := self class lastsWholeRun
+			             ifTrue: [ TCSession current sharedContainerFor: self class ifAbsentPut: [ self startContainer ] ]
+			             ifFalse: [ self startContainer ] ]
+		on: Error
+		do: [ :error | failure := error ]
+]
+
+{ #category : 'running' }
+TCContainerResource >> startContainer [
+
+	| started |
+	started := self newContainer start.
+	[ self prepareContainer: started ] ifCurtailed: [ started stop ].
+	^ started
+]
+
+{ #category : 'accessing' }
+TCContainerResource >> startedContainer [
+	"The container, or nil when it could not start."
+
+	^ container
+]
+
+{ #category : 'running' }
+TCContainerResource >> tearDown [
+
+	(container isNotNil and: [ self class lastsWholeRun not ]) ifTrue: [ container stop ].
+	super tearDown
+]

@@ -141,7 +141,7 @@ TCContainer >> copyFiles [
 TCContainer >> create [
 	"A container is created or not, never in between: see TCSession>>#complete:. When nobody wants it any more, nothing is created."
 
-	networks keysDo: [ :each | each createIn: session ].
+	networks keysDo: [ :each | each joinedBy: self in: session ].
 	session complete: [
 			lifeCycle critical: [
 					isWanted ifTrue: [
@@ -465,17 +465,21 @@ TCContainer >> start [
 	"Start the container and wait until it is ready. Answer the container."
 
 	id ifNotNil: [ ^ self ].
+	TCTestService starting: self by: [ [ self startAndWait ] ifCurtailed: [ self stop ] ]
+]
+
+{ #category : 'private' }
+TCContainer >> startAndWait [
+
 	isWanted := true.
-	session := TCSession current.
-	TCTestService current ifNotNil: [ :service | service addContainer: self ].
-	[
-		self
-			pullImage;
-			create;
-			copyFiles;
-			joinNetworks.
-		self client startContainer: self id.
-		self waitUntilReady ] ifCurtailed: [ self stop ]
+	session := TCSession current prepare.
+	self
+		pullImage;
+		create;
+		copyFiles;
+		joinNetworks.
+	self client startContainer: self id.
+	self waitUntilReady
 ]
 
 { #category : 'operations' }
@@ -489,7 +493,8 @@ TCContainer >> stop [
 					id ifNotNil: [
 							self client removeContainer: id.
 							session removeContainer: self.
-							self forget ] ] ]
+							self forget ].
+					networks keysDo: [ :each | each leftBy: self ] ] ]
 ]
 
 { #category : 'accessing' }

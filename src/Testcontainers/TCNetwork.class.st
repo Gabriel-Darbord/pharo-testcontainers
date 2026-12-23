@@ -1,5 +1,5 @@
 "
-I am a network on which containers reach each other by an alias. The first container that uses me creates me in Docker, and I am removed as containers are.
+I am a network on which containers reach each other by an alias. The first container that joins me creates me in Docker, and the last one that leaves removes me.
 
 	| network server |
 	network := TCNetwork new.
@@ -16,25 +16,20 @@ Class {
 		'id',
 		'name',
 		'session',
-		'lifeCycle'
+		'lifeCycle',
+		'members'
 	],
 	#category : 'Testcontainers-Containers',
 	#package : 'Testcontainers',
 	#tag : 'Containers'
 }
 
-{ #category : 'operations' }
+{ #category : 'private' }
 TCNetwork >> createIn: aSession [
-	"Called for each container that joins me: only the first one creates me."
 
-	id ifNotNil: [ ^ self ].
-	TCTestService current ifNotNil: [ :service | service addNetwork: self ].
-	aSession complete: [
-			lifeCycle critical: [
-					id ifNil: [
-							id := aSession client createNetwork: self name labels: aSession labels.
-							session := aSession.
-							session addNetwork: self ] ] ]
+	id := aSession client createNetwork: self name labels: aSession labels.
+	session := aSession.
+	session addNetwork: self
 ]
 
 { #category : 'private' }
@@ -42,7 +37,8 @@ TCNetwork >> forget [
 	"The next container that joins me creates another network."
 
 	id := nil.
-	name := nil
+	name := nil.
+	members removeAll
 ]
 
 { #category : 'accessing' }
@@ -55,7 +51,29 @@ TCNetwork >> id [
 TCNetwork >> initialize [
 
 	super initialize.
+	members := IdentitySet new.
 	lifeCycle := Mutex new
+]
+
+{ #category : 'joining' }
+TCNetwork >> joinedBy: aContainer in: aSession [
+
+	aSession complete: [
+			lifeCycle critical: [
+					members add: aContainer.
+					id ifNil: [ self createIn: aSession ] ] ]
+]
+
+{ #category : 'joining' }
+TCNetwork >> leftBy: aContainer [
+	"The container is removed, or was never created."
+
+	lifeCycle critical: [
+			members remove: aContainer ifAbsent: [ ].
+			(id isNotNil and: [ members isEmpty ]) ifTrue: [
+					session client removeNetwork: id.
+					session removeNetwork: self.
+					self forget ] ]
 ]
 
 { #category : 'accessing' }
@@ -63,17 +81,4 @@ TCNetwork >> name [
 	"A name nobody else has. Containers use aliases, not this name."
 
 	^ name ifNil: [ name := 'testcontainers-' , UUID new asString ]
-]
-
-{ #category : 'operations' }
-TCNetwork >> remove [
-	"Remove the network. Its containers have to be gone."
-
-	session ifNil: [ ^ self ].
-	session complete: [
-			lifeCycle critical: [
-					id ifNotNil: [
-							session client removeNetwork: id.
-							session removeNetwork: self.
-							self forget ] ] ]
 ]
