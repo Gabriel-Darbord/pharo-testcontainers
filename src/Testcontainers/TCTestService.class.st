@@ -70,7 +70,7 @@ TCTestService >> cleanUpAfterTest [
 	[ containers isEmpty ] whileFalse: [
 			[ (mutex critical: [ containers removeFirst ]) stop ]
 				on: TCError
-				do: [ :error | self traceCr: 'Testcontainers could not remove a container: ' , error messageText ] ]
+				do: [ :error | TCSession report: 'could not remove a container: ' , error messageText ] ]
 ]
 
 { #category : 'private' }

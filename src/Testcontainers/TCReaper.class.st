@@ -98,7 +98,7 @@ TCReaper >> removeContainer [
 	self leave.
 	[ container stop ]
 		on: TCError
-		do: [ :error | self traceCr: 'Testcontainers could not remove Ryuk: ' , error messageText ]
+		do: [ :error | TCSession report: 'could not remove Ryuk: ' , error messageText ]
 ]
 
 { #category : 'accessing' }

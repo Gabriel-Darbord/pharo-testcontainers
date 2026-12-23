@@ -36,7 +36,7 @@ def main():
             found = re.search(r"(\d+) ran, (\d+) passed", output)
             passed = bool(found) and found[1] == found[2] != "0"
             good = good and passed
-            print(f"round {index + 1}, image {name}: {output.strip() or errors.strip()}", flush=True)
+            print(f"round {index + 1}, image {name}: {output.strip().splitlines()[-1] if passed else output + errors}", flush=True)
     return 0 if good else 1
 
 

@@ -47,6 +47,16 @@ TCSession class >> initialize [
 	SessionManager default registerUserClassNamed: self name
 ]
 
+{ #category : 'reporting' }
+TCSession class >> report: aString [
+	"Tell whoever watches the image what happens, when nothing went wrong that a test should know."
+
+	Transcript
+		show: 'Testcontainers ';
+		show: aString;
+		cr
+]
+
 { #category : 'system startup' }
 TCSession class >> shutDown: isImageQuitting [
 	"Quitting does not wait for ever for a Docker that does not answer. Ryuk removes what is left."
@@ -242,5 +252,5 @@ TCSession >> tryTo: aBlock [
 
 	aBlock
 		on: TCError
-		do: [ :error | self traceCr: 'Testcontainers could not clean up: ' , error messageText ]
+		do: [ :error | self class report: 'could not clean up: ' , error messageText ]
 ]

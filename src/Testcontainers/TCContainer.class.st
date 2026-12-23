@@ -437,7 +437,7 @@ TCContainer >> printOn: aStream [
 TCContainer >> pullImage [
 
 	(self client hasImage: image) ifTrue: [ ^ self ].
-	self traceCr: 'Testcontainers pulls ' , image.
+	TCSession report: 'pulls ' , image.
 	self client pullImage: image
 ]
 

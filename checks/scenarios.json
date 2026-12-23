@@ -18,7 +18,7 @@
       "then": [ { "container": 0, "run": [ "sh", "-c", "for each in PLAIN SPACES EQUALS EMPTY ACCENT LINES; do printenv $each; done" ] } ] },
 
     { "name": "one port",
-      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "port": 80 } ] } ],
+      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "log": "start worker process" }, { "port": 80 } ] } ],
       "then": [ { "container": 0, "http": "/", "port": 80 }, { "container": 0, "portOnHost": 80 } ] },
 
     { "name": "several ports, one of them UDP",
@@ -56,7 +56,7 @@
       "then": [] },
 
     { "name": "two containers on a network",
-      "containers": [ { "image": "nginx", "network": true, "alias": "web", "ports": [ 80 ], "files": [ { "path": "/usr/share/nginx/html/index.html", "text": "hello from web" } ], "wait": [ { "port": 80 } ] },
+      "containers": [ { "image": "nginx", "network": true, "alias": "web", "ports": [ 80 ], "files": [ { "path": "/usr/share/nginx/html/index.html", "text": "hello from web" } ], "wait": [ { "log": "start worker process" }, { "port": 80 } ] },
                       { "image": "alpine", "network": true, "alias": "client", "command": [ "sleep", "600" ] } ],
       "then": [ { "container": 1, "run": [ "wget", "-qO-", "http://web/" ] },
                 { "container": 0, "run": [ "sh", "-c", "getent hosts client > /dev/null && echo found" ] } ] },
