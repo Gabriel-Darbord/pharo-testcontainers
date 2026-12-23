@@ -26,9 +26,20 @@ TCWait >> description [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'private' }
+TCWait >> isMetBy: aContainer before: aDeadline [
+	"Look once, and end the look when the time is over, even when what is looked at goes on answering. A look that was ended says less than the one before, so what that one saw is kept. The second more leaves the end of the look to this method."
+
+	| seconds |
+	seconds := aDeadline secondsLeft.
+	^ [ self isMetBy: aContainer within: seconds + 1 ] valueWithin: seconds seconds onTimeout: [
+			  observation ifNil: [ observation := 'the look did not end in time' ].
+			  false ]
+]
+
 { #category : 'testing' }
 TCWait >> isMetBy: aContainer within: seconds [
-	"Look at the container once, and answer whether the condition is met. The look itself takes at most the given number of seconds."
+	"Look at the container once, and answer whether the condition is met. I am ended when the time limit is over. The number of seconds is for what has a time limit of its own, such as a connection."
 
 	^ self subclassResponsibility
 ]
@@ -64,17 +75,16 @@ TCWait >> timeLimit: aDuration [
 
 { #category : 'operations' }
 TCWait >> waitUntilReady: aContainer [
-	"A container may do what is waited for and end at once. So its state is read before the look at the condition: when it had ended by then, no later look can say more.
-
-	The last look gets a second, even when less is left: cut short, it could not say why the container is not ready."
+	"A container may do what is waited for and end at once. So its state is read before the look at the condition: when it had ended by then, no later look can say more."
 
 	| limit deadline |
+	observation := nil.
 	limit := timeLimit ifNil: [ aContainer timeLimit ].
-	deadline := TCDeadline in: limit.
+	deadline := TCDeadline after: limit.
 	[
 		| wasRunning |
 		wasRunning := aContainer isRunning.
-		(self isMetBy: aContainer within: (deadline secondsLeft max: 1)) ifTrue: [ ^ self ].
+		(self isMetBy: aContainer before: deadline) ifTrue: [ ^ self ].
 		wasRunning ifFalse: [ TCContainerStopped signalFor: aContainer waitingFor: self ].
 		deadline isOver ifTrue: [ TCWaitTimedOut signalFor: aContainer waitingFor: self after: limit ].
 		100 milliSeconds wait ] repeat

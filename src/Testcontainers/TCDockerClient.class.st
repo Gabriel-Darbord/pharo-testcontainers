@@ -28,13 +28,9 @@ TCDockerClient class >> on: aDockerHost [
 
 { #category : 'private' }
 TCDockerClient >> apiVersion [
-	"I was written for version 1.44 of the API. A Docker that does not know it yet, or no longer, gets the nearest one it knows."
 
-	^ version ifNil: [
-			  | answer |
-			  answer := self version.
-			  version := '1.'
-			             , ((44 min: (self minorOf: (answer at: 'ApiVersion'))) max: (self minorOf: (answer at: 'MinAPIVersion'))) asString ]
+	version ifNil: [ self version ].
+	^ version
 ]
 
 { #category : 'operations - containers' }
@@ -219,7 +215,7 @@ TCDockerClient >> logOfContainer: anId tail: aNumber [
 { #category : 'private' }
 TCDockerClient >> minorOf: aVersion [
 
-	^ (aVersion copyAfter: $.) asInteger
+	^ (aVersion copyAfter: $.) asInteger ifNil: [ TCError signal: aVersion printString , ' is no version of the API of Docker' ]
 ]
 
 { #category : 'operations - networks' }
@@ -422,7 +418,23 @@ TCDockerClient >> urlTo: segments query: associations [
 
 { #category : 'operations - docker' }
 TCDockerClient >> version [
-	"What Docker says about itself. This is also how to learn whether there is a Docker."
+	"What Docker says about itself. This is also how to learn whether there is a Docker: when anything goes wrong with the answer, what listens there is something else."
 
-	^ self json: (self send: (ZnRequest get: 'http://docker/version') within: connectionTimeout)
+	^ [
+		  | answer |
+		  answer := self json: (self send: (ZnRequest get: 'http://docker/version') within: connectionTimeout).
+		  version := self versionFor: answer.
+		  answer ]
+		  on: Error - TCDockerUnavailable
+		  do: [ :error | self host signalNotDockerBecause: error description ]
+]
+
+{ #category : 'private' }
+TCDockerClient >> versionFor: anAnswer [
+	"I was written for version 1.44 of the API. A Docker that does not know it yet, or no longer, gets the nearest one it knows. The first ones do not say the oldest version they know."
+
+	| newest oldest |
+	newest := anAnswer at: 'ApiVersion'.
+	oldest := anAnswer at: 'MinAPIVersion' ifAbsent: [ newest ].
+	^ '1.' , ((44 min: (self minorOf: newest)) max: (self minorOf: oldest)) asString
 ]

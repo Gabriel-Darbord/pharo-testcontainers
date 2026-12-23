@@ -40,10 +40,7 @@ TCWaitForCommand >> isMetBy: aContainer within: seconds [
 	"Docker refuses to run a command in a container that ended."
 
 	| result |
-	result := [
-		          [ aContainer run: command within: seconds seconds ]
-			          on: TCDockerNotAnswering
-			          do: [ ^ self notYet: 'it did not end' ] ]
+	result := [ aContainer run: command ]
 		          on: TCDockerError
 		          do: [ :error | ^ self notYet: error messageText ].
 	^ result isSuccess or: [

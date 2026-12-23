@@ -14,7 +14,7 @@ TCDeadlineTest >> testIsOverAfterItsDuration [
 	"The clock of the virtual machine goes forward in steps, of about 16 milliseconds on Linux."
 
 	| deadline |
-	deadline := TCDeadline in: 100 milliSeconds.
+	deadline := TCDeadline after: 100 milliSeconds.
 	self deny: deadline isOver.
 	300 milliSeconds wait.
 	self assert: deadline isOver.
@@ -25,6 +25,6 @@ TCDeadlineTest >> testIsOverAfterItsDuration [
 TCDeadlineTest >> testSecondsLeftGoesDown [
 
 	| deadline |
-	deadline := TCDeadline in: 1 minute.
+	deadline := TCDeadline after: 1 minute.
 	self assert: (deadline secondsLeft between: 50 and: 60)
 ]

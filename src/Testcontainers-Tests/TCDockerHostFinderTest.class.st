@@ -14,6 +14,12 @@ Class {
 }
 
 { #category : 'helpers' }
+TCDockerHostFinderTest >> configuration: aString [
+
+	directory / 'config.json' writeStreamDo: [ :stream | stream nextPutAll: aString ]
+]
+
+{ #category : 'helpers' }
 TCDockerHostFinderTest >> context: aName at: aUrl [
 
 	| meta |
@@ -53,6 +59,15 @@ TCDockerHostFinderTest >> testAddressThatCannotBeUsed [
 ]
 
 { #category : 'tests' }
+TCDockerHostFinderTest >> testConfigurationWithoutAContext [
+	"The docker command uses its default context for each of these, and warns about the last ones."
+
+	#( '' ' ' 'null' '{}' '{"currentContext":""}' '{"currentContext":null}' '{' '[]' 'hello' '{"currentContext":3}' ) do: [ :each |
+			self configuration: each.
+			self assert: finder find url equals: 'unix:///var/run/docker.sock' ]
+]
+
+{ #category : 'tests' }
 TCDockerHostFinderTest >> testContextOfTheConfiguration [
 
 	self context: 'other' at: 'unix:///other.sock'.
@@ -69,6 +84,16 @@ TCDockerHostFinderTest >> testContextOfTheEnvironmentWinsOverTheConfiguration [
 	self currentContext: 'mine'.
 	finder environment at: 'DOCKER_CONTEXT' put: 'other'.
 	self assert: finder find url equals: 'tcp://127.0.0.1:2375'
+]
+
+{ #category : 'tests' }
+TCDockerHostFinderTest >> testContextThatCannotBeReadDoesNotHideTheOthers [
+
+	self context: 'mine' at: 'unix:///mine.sock'.
+	(directory / 'contexts' / 'meta' / 'broken') ensureCreateDirectory / 'meta.json' writeStreamDo: [ :stream |
+		stream nextPutAll: '{' ].
+	self currentContext: 'mine'.
+	self assert: finder find url equals: 'unix:///mine.sock'
 ]
 
 { #category : 'tests' }

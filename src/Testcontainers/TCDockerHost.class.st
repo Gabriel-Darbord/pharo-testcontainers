@@ -126,6 +126,12 @@ TCDockerHost >> signalNotAnsweringAfter: seconds [
 ]
 
 { #category : 'signaling' }
+TCDockerHost >> signalNotDockerBecause: aReason [
+
+	^ self signalNotAnswering: ('What listens there did not answer as Docker does ({1})' format: { aReason })
+]
+
+{ #category : 'signaling' }
 TCDockerHost >> signalNotFound: aReason [
 
 	^ TCDockerNotFound signal: (String streamContents: [ :stream |

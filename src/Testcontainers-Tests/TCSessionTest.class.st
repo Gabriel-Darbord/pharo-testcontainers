@@ -126,7 +126,7 @@ TCSessionTest >> testReaperRemovesWhatADeadImageLeaves [
 				network: TCNetwork new;
 				start ].
 	session reaper leave.
-	deadline := TCDeadline in: 1 minute.
+	deadline := TCDeadline after: 1 minute.
 	[ (self containersLeft isEmpty and: [ self networksLeft isEmpty ]) or: [ deadline isOver ] ] whileFalse: [ 500 milliSeconds wait ].
 	self assertEmpty: self containersLeft.
 	self assertEmpty: self networksLeft

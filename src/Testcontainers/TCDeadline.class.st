@@ -2,7 +2,7 @@
 I am a moment after which something is late.
 
 	| deadline |
-	deadline := TCDeadline in: 5 seconds.
+	deadline := TCDeadline after: 5 seconds.
 	deadline secondsLeft.
 	deadline isOver
 "
@@ -19,7 +19,7 @@ Class {
 }
 
 { #category : 'instance creation' }
-TCDeadline class >> in: aDuration [
+TCDeadline class >> after: aDuration [
 
 	^ self new
 		  duration: aDuration;

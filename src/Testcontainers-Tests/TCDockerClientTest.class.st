@@ -15,6 +15,28 @@ Class {
 }
 
 { #category : 'helpers' }
+TCDockerClientTest >> clientAnswered: aString [
+	"What listens accepts one connection, and says aString to whatever it is asked."
+
+	| client |
+	client := self clientOfListener.
+	[
+		(listener waitForAcceptFor: 5)
+			sendData: aString;
+			closeAndDestroy ] fork.
+	^ client
+]
+
+{ #category : 'helpers' }
+TCDockerClientTest >> clientAnsweredWithStatus: aStatus contents: aString [
+
+	^ self clientAnswered: ('HTTP/1.1 {1}<r><n>Content-Length: {2}<r><n><r><n>{3}' expandMacros format: {
+				   aStatus.
+				   aString size.
+				   aString })
+]
+
+{ #category : 'helpers' }
 TCDockerClientTest >> clientAt: aUrl [
 
 	^ (TCDockerClient on: (TCDockerHost url: aUrl origin: 'a test'))
@@ -97,17 +119,37 @@ TCDockerClientTest >> testSomethingThatDoesNotAnswer [
 { #category : 'tests' }
 TCDockerClientTest >> testSomethingThatIsNotDocker [
 
-	| client |
-	client := self clientOfListener.
-	[
-		(listener waitForAcceptFor: 5)
-			sendData: 'hello, I speak something else<n><n>' expandMacros;
-			destroy ] fork.
-	self should: [ client version ] raise: TCDockerNotAnswering
+	self should: [ (self clientAnswered: 'hello, I speak something else<n><n>' expandMacros) version ] raise: TCDockerNotAnswering
 ]
 
 { #category : 'tests' }
 TCDockerClientTest >> testVersion [
 
 	self assert: (TCDockerClient new version includesKey: 'ApiVersion')
+]
+
+{ #category : 'tests' }
+TCDockerClientTest >> testVersionOfAnOldDocker [
+	"The first ones do not say the oldest version they know."
+
+	self
+		assert: ((self clientAnsweredWithStatus: '200 OK' contents: '{"ApiVersion":"1.12"}') version at: 'ApiVersion')
+		equals: '1.12'
+]
+
+{ #category : 'tests' }
+TCDockerClientTest >> testWebServerThatIsNotDocker [
+
+	{
+		('200 OK' -> 'hello').
+		('200 OK' -> '{}').
+		('200 OK' -> '[]').
+		('200 OK' -> '').
+		('200 OK' -> '{"ApiVersion":"new"}').
+		('404 Not Found' -> 'no such page') } do: [ :each |
+			self
+				should: [ (self clientAnsweredWithStatus: each key contents: each value) version ]
+				raise: TCDockerNotAnswering
+				withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'as Docker does') ].
+			listener destroy ]
 ]

@@ -34,6 +34,13 @@ TCContainerResourceTest >> sharedContainer [
 ]
 
 { #category : 'tests' }
+TCContainerResourceTest >> testAssertionThatFailsWhileTheContainerIsPrepared [
+	"It is no Error for SUnit. Each test that asks for the container fails with it."
+
+	self assert: (self runWith: TCExampleFailingResource) failureCount equals: 3
+]
+
+{ #category : 'tests' }
 TCContainerResourceTest >> testContainerOfASuite [
 
 	| result ids |
@@ -71,6 +78,19 @@ TCContainerResourceTest >> testFailureShowsTheLog [
 	message := [ self messageOf: (TCExampleSharedTest selector: #fails) ] ensure: [ TCExampleResource reset ].
 	self assert: (message includesSubstring: 'on purpose').
 	self assert: (message includesSubstring: 'from the shared container')
+]
+
+{ #category : 'tests' }
+TCContainerResourceTest >> testSharedContainerRemovedByAnotherIsReplaced [
+	"Docker no longer knows the container, and nobody told this image."
+
+	| id |
+	self runWith: TCExampleRunResource.
+	id := TCExampleSharedTest ids first.
+	TCSession current client removeContainer: id.
+	[
+		self assert: (self runWith: TCExampleRunResource) passedCount equals: 2.
+		self deny: TCExampleSharedTest ids first equals: id ] ensure: [ self sharedContainer stop ]
 ]
 
 { #category : 'tests' }

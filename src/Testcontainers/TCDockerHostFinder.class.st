@@ -49,8 +49,14 @@ TCDockerHostFinder >> contextFiles [
 
 { #category : 'private' }
 TCDockerHostFinder >> contextName [
+	"A context without a name, or whose name is no text, is the default one for the docker command."
 
-	^ (self variable: 'DOCKER_CONTEXT') ifNil: [ self configuration at: 'currentContext' ifAbsent: [ 'default' ] ]
+	| name |
+	(self variable: 'DOCKER_CONTEXT') ifNotNil: [ :variable | ^ variable ].
+	name := self configuration at: 'currentContext' ifAbsent: [ '' ].
+	^ (name isString and: [ name isNotEmpty ])
+		  ifTrue: [ name ]
+		  ifFalse: [ 'default' ]
 ]
 
 { #category : 'accessing' }
@@ -81,7 +87,7 @@ TCDockerHostFinder >> hostOfContext: aName [
 	aName = 'default' ifTrue: [ ^ TCDockerHost url: 'unix:///var/run/docker.sock' origin: 'the default of Docker' ].
 	contexts := self contextFiles collect: [ :each | self readJson: each ].
 	^ contexts
-		  detect: [ :each | (each at: 'Name') = aName ]
+		  detect: [ :each | (each at: 'Name' ifAbsent: [ nil ]) = aName ]
 		  ifFound: [ :context |
 		  TCDockerHost url: (((context at: 'Endpoints') at: 'docker') at: 'Host') origin: 'the Docker context ' , aName ]
 		  ifNone: [ self signalNoContext: aName ]
@@ -89,8 +95,18 @@ TCDockerHostFinder >> hostOfContext: aName [
 
 { #category : 'private' }
 TCDockerHostFinder >> readJson: aFileReference [
+	"A dictionary. The docker command goes on as if a file it cannot read was empty, and warns."
 
-	^ aFileReference readStreamDo: [ :stream | STONJSON fromStream: stream ]
+	| contents read |
+	contents := aFileReference contents trimBoth.
+	contents ifEmpty: [ ^ Dictionary new ].
+	read := [ STONJSON fromString: contents ]
+		        on: STONReaderError
+		        do: [ #invalid ].
+	read ifNil: [ ^ Dictionary new ].
+	read isDictionary ifTrue: [ ^ read ].
+	TCSession report: ('ignores {1}, which does not hold a JSON object' format: { aFileReference fullName }).
+	^ Dictionary new
 ]
 
 { #category : 'private' }

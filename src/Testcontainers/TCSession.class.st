@@ -18,7 +18,8 @@ Class {
 		'networks',
 		'sharedContainers',
 		'mutex',
-		'reaperMutex'
+		'reaperMutex',
+		'sharing'
 	],
 	#classInstVars : [
 		'current'
@@ -30,8 +31,12 @@ Class {
 
 { #category : 'accessing' }
 TCSession class >> current [
+	"Making a session can let another process run, which may have made one meanwhile."
 
-	^ current ifNil: [ current := self new ]
+	| new |
+	current ifNotNil: [ ^ current ].
+	new := self new.
+	^ current ifNil: [ current := new ]
 ]
 
 { #category : 'private' }
@@ -170,7 +175,8 @@ TCSession >> initialize [
 	networks := OrderedCollection new.
 	sharedContainers := Dictionary new.
 	mutex := Mutex new.
-	reaperMutex := Mutex new
+	reaperMutex := Mutex new.
+	sharing := Mutex new
 ]
 
 { #category : 'accessing' }
@@ -225,13 +231,15 @@ TCSession >> removeNetwork: aNetwork [
 
 { #category : 'accessing' }
 TCSession >> sharedContainerFor: aKey ifAbsentPut: aBlock [
-	"The container that lasts the whole run under aKey. aBlock starts it, the first time or when it ended since."
+	"The container that lasts the whole run under aKey. aBlock starts it, the first time or when it ended since. A second process that asks for it waits until it is there."
 
-	| container |
-	container := sharedContainers at: aKey ifAbsent: [ nil ].
-	(container isNotNil and: [ container isRunning ]) ifTrue: [ ^ container ].
-	container ifNotNil: [ container stop ].
-	^ sharedContainers at: aKey put: aBlock value
+	^ sharing critical: [
+			  | container |
+			  container := sharedContainers at: aKey ifAbsent: [ nil ].
+			  (container isNotNil and: [ container isRunning ]) ifFalse: [
+					  container ifNotNil: [ container stop ].
+					  container := sharedContainers at: aKey put: aBlock value ].
+			  container ]
 ]
 
 { #category : 'private' }

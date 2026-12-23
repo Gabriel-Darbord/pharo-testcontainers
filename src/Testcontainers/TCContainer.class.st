@@ -38,7 +38,8 @@ Class {
 		'ports',
 		'isWanted',
 		'lifeCycle',
-		'timeLimit'
+		'timeLimit',
+		'starting'
 	],
 	#category : 'Testcontainers-Containers',
 	#package : 'Testcontainers',
@@ -59,6 +60,13 @@ TCContainer >> addressFor: aPort [
 	"The host and the port together, as in '127.0.0.1:55001'."
 
 	^ String streamContents: [ :stream | stream << self host << ':' << (self portFor: aPort) asString ]
+]
+
+{ #category : 'private' }
+TCContainer >> beLeftAloneByRyuk [
+	"For the container of Ryuk only: no Ryuk removes a container with this label."
+
+	labels at: 'org.testcontainers.ryuk' put: 'true'
 ]
 
 { #category : 'private' }
@@ -139,19 +147,21 @@ TCContainer >> copyFiles [
 
 { #category : 'private' }
 TCContainer >> create [
-	"A container is created or not, never in between: see TCSession>>#complete:. When nobody wants it any more, nothing is created."
+	"A container is created or not, never in between: see TCSession>>#complete:. When nobody wants it any more, nothing is created. The blocks of the user are evaluated before, in the process of the user, so that a debugger or SUnit receives what they signal."
 
+	| description |
 	networks keysDo: [ :each | each joinedBy: self in: session ].
+	description := self description.
 	session complete: [
 			lifeCycle critical: [
 					isWanted ifTrue: [
-							id := self client createContainer: self description.
+							id := self client createContainer: description.
 							session addContainer: self ] ] ]
 ]
 
 { #category : 'describing' }
 TCContainer >> customize: aBlock [
-	"Change the request sent to Docker to create the container, for what has no message here. aBlock receives it as dictionaries, with the names of the API of Docker."
+	"Change the request sent to Docker to create the container, for what has no message here. aBlock receives it as dictionaries, with the names of the API of Docker. It cannot give a reserved label: see #labelAt:put:."
 
 	customizations add: aBlock
 ]
@@ -160,7 +170,7 @@ TCContainer >> customize: aBlock [
 TCContainer >> description [
 	"The labels come last, so that nothing can take the one of the session away."
 
-	| request |
+	| request customized |
 	request := {
 		           ('Image' -> image).
 		           ('Env'
@@ -173,7 +183,9 @@ TCContainer >> description [
 	command ifNotNil: [ request at: 'Cmd' put: command ].
 	entrypoint ifNotNil: [ request at: 'Entrypoint' put: entrypoint ].
 	customizations do: [ :each | each value: request ].
-	request at: 'Labels' put: ((request at: 'Labels' ifAbsent: [ Dictionary new ]) copy
+	customized := request at: 'Labels' ifAbsent: [ Dictionary new ].
+	customized keysDo: [ :each | self refuseReservedLabel: each ].
+	request at: 'Labels' put: (customized copy
 			 addAll: labels;
 			 addAll: session labels;
 			 yourself).
@@ -296,13 +308,21 @@ TCContainer >> initialize [
 	customizations := OrderedCollection new.
 	timeLimit := 1 minute.
 	isWanted := false.
+	starting := Mutex new.
 	lifeCycle := Mutex new
 ]
 
 { #category : 'testing' }
 TCContainer >> isRunning [
+	"A container that somebody else removed does not run."
 
-	^ id isNotNil and: [ (self details at: 'State') at: 'Running' ]
+	^ id isNotNil and: [
+			  [ (self details at: 'State') at: 'Running' ]
+				  on: TCDockerError
+				  do: [ :error |
+						  error isNotFound
+							  ifTrue: [ false ]
+							  ifFalse: [ error pass ] ] ]
 ]
 
 { #category : 'testing' }
@@ -334,9 +354,7 @@ TCContainer >> keyOfPort: aPort [
 TCContainer >> labelAt: aName put: aValue [
 	"The labels that start with org.testcontainers belong to this library: they decide what is removed."
 
-	(aName beginsWith: 'org.testcontainers') ifTrue: [
-			TCError signal: (String streamContents: [ :stream |
-					 stream << 'The label ' << aName << ' is reserved: labels that start with org.testcontainers say what to remove.' ]) ].
+	self refuseReservedLabel: aName.
 	labels at: aName put: aValue asString
 ]
 
@@ -441,6 +459,14 @@ TCContainer >> pullImage [
 	self client pullImage: image
 ]
 
+{ #category : 'private' }
+TCContainer >> refuseReservedLabel: aName [
+
+	(aName beginsWith: 'org.testcontainers') ifTrue: [
+			TCError signal: (String streamContents: [ :stream |
+					 stream << 'The label ' << aName << ' is reserved: labels that start with org.testcontainers say what to remove.' ]) ]
+]
+
 { #category : 'operations' }
 TCContainer >> run: aCommand [
 	"Run a command in the container and wait until it ends. The command is a collection with the program and its arguments, or a string that a shell of the container reads."
@@ -464,10 +490,9 @@ TCContainer >> signalNotStarted [
 
 { #category : 'operations' }
 TCContainer >> start [
-	"Start the container and wait until it is ready. Answer the container."
+	"Start the container and wait until it is ready. Answer the container. When another process is starting it, wait for that one: there is never a second container."
 
-	id ifNotNil: [ ^ self ].
-	TCTestService starting: self by: [ [ self startAndWait ] ifCurtailed: [ self stop ] ]
+	starting critical: [ id ifNil: [ TCTestService starting: self by: [ [ self startAndWait ] ifCurtailed: [ self stop ] ] ] ]
 ]
 
 { #category : 'private' }

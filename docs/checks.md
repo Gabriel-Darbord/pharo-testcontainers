@@ -46,8 +46,11 @@ VM --headless my.image eval "TCComparison run: 'checks/scenarios.json' writeTo: 
 python checks/compare.py pharo.json python.json
 ```
 
-It prints each difference with its reason, and fails on a difference without one. These
-are the differences in what a test sees:
+It prints each difference with its reason. It fails on a difference without one, also when
+one side saw something else than its reason is about, and when a side did not look at all the
+containers. `checks/test_compare.py` tests that.
+
+These are the differences in what a test sees:
 
 - After a container that accepts connections late, Python goes on too early. It takes the
   connection that Docker accepts for the service.

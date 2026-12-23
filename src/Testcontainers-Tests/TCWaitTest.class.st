@@ -28,6 +28,14 @@ TCWaitTest >> should: aBlock raise: anErrorClass saying: strings [
 		strings do: [ :each | self assert: (error messageText includesSubstring: each) description: error messageText ] ]
 ]
 
+{ #category : 'helpers' }
+TCWaitTest >> shouldTimeOutWithin: aDuration container: aContainer [
+
+	| duration |
+	duration := [ self should: [ aContainer start ] raise: TCWaitTimedOut ] timeToRun.
+	self assert: duration < aDuration
+]
+
 { #category : 'tests' }
 TCWaitTest >> testCommand [
 
@@ -47,15 +55,24 @@ TCWaitTest >> testCommandThatDoesNotEnd [
 					waitFor: ((TCWaitForCommand command: #( 'sleep' '500' )) timeLimit: 1 second);
 					start ]
 		raise: TCWaitTimedOut
-		saying: #( 'it did not end' )
+		saying: #( 'did not end' )
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testCommandThatGoesOnWriting [
+	"Its output does not make the time longer."
+
+	self shouldTimeOutWithin: 3 seconds container: ((self alpine: 'sleep 600') waitFor:
+			 ((TCWaitForCommand command: 'for i in 1 2 3 4 5 6 7 8 9 10; do echo $i; sleep 0.5; done') timeLimit: 1 second))
 ]
 
 { #category : 'tests' }
 TCWaitTest >> testCommandThatNeverSucceeds [
+	"The limit leaves a busy machine the time for a whole look."
 
 	| container |
 	container := self alpine: 'sleep 600'.
-	container waitFor: ((TCWaitForCommand command: 'echo not now; exit 9') timeLimit: 1 second).
+	container waitFor: ((TCWaitForCommand command: 'echo not now; exit 9') timeLimit: 5 seconds).
 	self should: [ container start ] raise: TCWaitTimedOut saying: #( 'not now' 'exit code was 9' )
 ]
 
@@ -101,12 +118,26 @@ TCWaitTest >> testHttp [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testHttpAnswerThatComesSlowly [
+	"One byte each half second."
+
+	self shouldTimeOutWithin: 5 seconds container: ((self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
+			 copy:
+				 '#!/bin/sh<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 20\r\n\r\n"<l>for i in $(seq 20); do printf x; sleep 0.5; done<l>'
+					 expandMacros
+			 to: '/answer'
+			 mode: 8r755;
+			 waitFor: ((TCWaitForHttp path: '/' port: 80) timeLimit: 2 seconds);
+			 yourself)
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testHttpWithAnotherStatus [
 
 	self
 		should: [
 				(TCContainer image: TCTestImages nginx)
-					timeLimit: 1 second;
+					timeLimit: 5 seconds;
 					waitForHttp: '/none' onPort: 80;
 					start ]
 		raise: TCWaitTimedOut
@@ -159,11 +190,23 @@ TCWaitTest >> testLogThatIsNotWritten [
 	self
 		should: [
 				(self alpine: 'echo turn; sleep 600')
-					timeLimit: 1 second;
+					timeLimit: 5 seconds;
 					waitFor: ((TCWaitForLog line: 'turn') times: 2);
 					start ]
 		raise: TCWaitTimedOut
-		saying: #( 'within 1 second' '2 times' 'there were 1 such lines' )
+		saying: #( 'within 5 seconds' '2 times' 'there were 1 such lines' )
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testLookCutShortKeepsWhatWasSeenBefore [
+
+	self
+		should: [
+				(self alpine: 'sleep 600')
+					waitFor: ((TCWaitForCommand command: 'test -f /again && sleep 500; touch /again; echo not now; exit 9') timeLimit: 5 seconds);
+					start ]
+		raise: TCWaitTimedOut
+		saying: #( 'not now' 'exit code was 9' )
 ]
 
 { #category : 'tests' }

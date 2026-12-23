@@ -37,12 +37,15 @@ Each condition has a time limit: its own `timeLimit:`, else the one of the
 container, which is one minute by default. The time to download the image does not
 count.
 
+The limit is for the whole wait. A command or an HTTP answer that has begun is ended when
+the time is over, even when it goes on writing.
+
 ## When it goes wrong
 
 A container that stops while the library waits is a `TCContainerStopped` at once,
 not at the end of the time limit. A container that is not ready in time is a
 `TCWaitTimedOut`. Both show the last lines of the log, and the second one also says
-what the last look saw. The container is then removed.
+what the last look saw that had the time to end. The container is then removed.
 
 A container may write the line that is waited for and then end. The condition is met
 all the same.
@@ -60,7 +63,8 @@ condition that asks the service itself, as the ready-made
 ## Your own condition
 
 Make a subclass of `TCWait` with two methods. The library repeats the look, watches
-the time and the container, and builds the message of an error.
+the time and the container, and builds the message of an error. It also ends a look that
+takes too long, so most conditions do not need the number of seconds.
 
 ```smalltalk
 TCWait << #WaitForFile

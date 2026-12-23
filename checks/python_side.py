@@ -17,6 +17,7 @@ from datetime import timedelta
 
 import docker
 import docker.errors
+from testcontainers.core.config import testcontainers_config
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.exceptions import ContainerStartException
 from testcontainers.core.network import Network
@@ -104,6 +105,8 @@ def kind_of(error):
         return "out of time"
     if isinstance(error, docker.errors.APIError):
         return "refused by Docker"
+    if "reported unhealthy" in str(error):
+        return "unhealthy"
     return "stopped early" if "exited" in str(error) else f"other: {type(error).__name__}: {error}"
 
 
@@ -141,6 +144,8 @@ def play(scenario, images, inspector):
 def main(table, output):
     scenarios = json.loads(pathlib.Path(table).read_text())
     seen = []
+    # By default it takes a version of Ryuk by its tag, which can change.
+    testcontainers_config.ryuk_image = scenarios["ryuk"]
     # The answer depends on the version of the API: ask with the one the Pharo library speaks.
     inspector = docker.from_env(version="1.44").api
     for scenario in scenarios["scenarios"]:

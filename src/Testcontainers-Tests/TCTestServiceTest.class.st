@@ -33,6 +33,13 @@ TCTestServiceTest >> resultOf: aSelector [
 	^ self outsideOfThisTest: [ (TCExampleTest selector: aSelector) run ]
 ]
 
+{ #category : 'tests - reporting' }
+TCTestServiceTest >> testAssertionInACustomization [
+	"The block runs in the process of the test, so SUnit sees what it signals."
+
+	self assert: (self resultOf: #failsInACustomization) failureCount equals: 1
+]
+
 { #category : 'tests - cleaning' }
 TCTestServiceTest >> testErrorInSetUp [
 

@@ -79,14 +79,14 @@ TCContainerResource >> prepareContainer: aContainer [
 
 { #category : 'running' }
 TCContainerResource >> setUp [
-	"SUnit ends a whole suite when a resource signals an error here. So I keep the error for the tests that ask for the container."
+	"SUnit ends a whole suite when a resource signals an error here. So I keep the error, or the assertion that failed, for the tests that ask for the container."
 
 	super setUp.
 	[
 		container := self class lastsWholeRun
 			             ifTrue: [ TCSession current sharedContainerFor: self class ifAbsentPut: [ self startContainer ] ]
 			             ifFalse: [ self startContainer ] ]
-		on: Error
+		on: TestResult failure , TestResult error
 		do: [ :error | failure := error ]
 ]
 

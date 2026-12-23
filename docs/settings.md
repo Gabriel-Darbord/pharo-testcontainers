@@ -9,6 +9,9 @@ The library looks for Docker as the `docker` command does, and takes the first o
 3. the current context, from `config.json` in `~/.docker` or `DOCKER_CONFIG`;
 4. the socket `/var/run/docker.sock`.
 
+A configuration file that is empty, or that is no JSON, names no context, as for the `docker`
+command.
+
 It connects to addresses that start with `unix://` or `tcp://`.
 
 - **SSH** (`ssh://`) and **TLS** (`DOCKER_TLS_VERIFY`) are not supported. Open a

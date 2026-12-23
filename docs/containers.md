@@ -34,11 +34,14 @@ a Playground, it lives until you send it `stop` or the image quits.
 | `network: aNetwork alias: 'db'` | Joins a network, under a name. |
 | `waitFor: aWait` | Says when the container is ready: see [Waiting](waiting.md). |
 | `timeLimit: 2 minutes` | How long each condition may take. The default is one minute. |
-| `customize: aBlock` | Changes the request that is sent to Docker. |
+| `customize: aBlock` | Changes the request that is sent to Docker. The same labels are refused in it. |
 
 An image without a tag is refused. Docker would take `latest`, and a test would
 change from one day to the next. For the same result each time, add the digest:
 `'redis:8.12.2@sha256:…'`.
+
+`start` returns when the container is ready. When two processes start the same container, there
+is one container, and both wait for it.
 
 When Docker does not have the image yet, it is downloaded. The library does not
 log in to registries. For an image that needs a login, run `docker pull` first.

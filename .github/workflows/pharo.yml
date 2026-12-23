@@ -52,4 +52,5 @@ jobs:
           "$RUNNER_TEMP/python/bin/pip" install --quiet testcontainers==4.15.0
           "$RUNNER_TEMP/python/bin/python" checks/python_side.py checks/scenarios.json "$RUNNER_TEMP/python.json"
           "${{ steps.pharo.outputs.vm }}" --headless "${{ steps.pharo.outputs.image }}" eval "TCComparison run: 'checks/scenarios.json' writeTo: '$RUNNER_TEMP/pharo.json'"
+          python3 checks/test_compare.py
           python3 checks/compare.py "$RUNNER_TEMP/pharo.json" "$RUNNER_TEMP/python.json"

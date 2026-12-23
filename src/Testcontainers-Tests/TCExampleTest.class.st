@@ -45,6 +45,14 @@ TCExampleTest >> fails [
 ]
 
 { #category : 'examples' }
+TCExampleTest >> failsInACustomization [
+
+	(TCContainer image: TCTestImages alpine)
+		customize: [ :request | self fail: 'in the customization' ];
+		start
+]
+
+{ #category : 'examples' }
 TCExampleTest >> failsInSetUp [
 	"See #setUp."
 

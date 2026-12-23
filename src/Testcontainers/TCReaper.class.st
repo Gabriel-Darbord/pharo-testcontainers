@@ -38,7 +38,7 @@ TCReaper >> connectWithin: aDuration [
 	"The port of the host can lead to Ryuk a moment later than Ryuk listens."
 
 	| deadline |
-	deadline := TCDeadline in: aDuration.
+	deadline := TCDeadline after: aDuration.
 	[ self connect ] whileFalse: [
 			deadline isOver ifTrue: [ TCError signal: 'Ryuk did not answer on ' , (container addressFor: self port) ].
 			100 milliSeconds wait ]
@@ -70,15 +70,15 @@ TCReaper >> leave [
 
 { #category : 'private' }
 TCReaper >> newContainer [
-	"Ryuk removes its own container when it ends, through AutoRemove. The label ryuk tells every Ryuk to leave this container alone."
+	"Ryuk removes its own container when it ends, through AutoRemove."
 
 	| settings |
 	settings := TCSettings current.
 	^ (TCContainer image: settings reaperImage)
+		  beLeftAloneByRyuk;
 		  exposePort: self port;
 		  mount: (settings reaperSocketPath ifNil: [ session client host reaperSocketPath ]) at: '/var/run/docker.sock';
 		  customize: [ :request |
-				  request at: 'Labels' put: { ('org.testcontainers.ryuk' -> 'true') } asDictionary.
 				  (request at: 'HostConfig')
 					  at: 'AutoRemove' put: true;
 					  at: 'Privileged' put: settings reaperPrivileged ];

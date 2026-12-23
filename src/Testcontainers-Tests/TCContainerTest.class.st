@@ -34,6 +34,16 @@ TCContainerTest >> testCommand [
 	self assert: container log errorOutput equals: 'to the errors<l>' expandMacros
 ]
 
+{ #category : 'tests - running' }
+TCContainerTest >> testContainerRemovedByAnotherDoesNotRun [
+
+	| container |
+	container := self alpine start.
+	self assert: container isRunning.
+	TCSession current client removeContainer: container id.
+	self deny: container isRunning
+]
+
 { #category : 'tests - describing' }
 TCContainerTest >> testCopyBytesAndText [
 
@@ -130,6 +140,18 @@ TCContainerTest >> testLabels [
 ]
 
 { #category : 'tests - describing' }
+TCContainerTest >> testLabelsOfCustomizations [
+
+	| container labels |
+	container := self alpine
+		             customize: [ :request | request at: 'Labels' put: { ('com.example.team' -> 'red') } asDictionary ];
+		             start.
+	labels := (container details at: 'Config') at: 'Labels'.
+	self assert: (labels at: 'com.example.team') equals: 'red'.
+	self assert: (labels at: 'org.testcontainers.session-id') equals: TCSession current id
+]
+
+{ #category : 'tests - describing' }
 TCContainerTest >> testMount [
 
 	| directory container |
@@ -199,6 +221,20 @@ TCContainerTest >> testPortsAreChosenByDocker [
 	self denyEmpty: (self urlOf: second) retrieveContents
 ]
 
+{ #category : 'tests - describing' }
+TCContainerTest >> testReservedLabelsAreRefusedInCustomizations [
+	"Ryuk would leave a container with this label alone."
+
+	| container |
+	container := self alpine customize: [ :request |
+		             request at: 'Labels' put: { ('org.testcontainers.ryuk' -> 'true') } asDictionary ].
+	self
+		should: [ container start ]
+		raise: TCError
+		withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'org.testcontainers.ryuk') ].
+	self deny: container isStarted
+]
+
 { #category : 'tests - running' }
 TCContainerTest >> testRun [
 
@@ -242,6 +278,27 @@ TCContainerTest >> testSeveralPorts [
 		             start.
 	self deny: (container portFor: 81) equals: (container portFor: 82).
 	self assert: (container portFor: '53/udp') isInteger
+]
+
+{ #category : 'tests - running' }
+TCContainerTest >> testStartedTwiceAtOnce [
+	"The second process waits until the container is ready, and gets the same one."
+
+	| container requests identifiers ended |
+	requests := 0.
+	identifiers := OrderedCollection new.
+	ended := Semaphore new.
+	container := self alpine customize: [ :request |
+			             requests := requests + 1.
+			             200 milliSeconds wait ].
+	2 timesRepeat: [
+			[
+				container start.
+				identifiers add: container id.
+				ended signal ] fork ].
+	2 timesRepeat: [ ended wait ].
+	self assert: requests equals: 1.
+	self assert: identifiers asSet size equals: 1
 ]
 
 { #category : 'tests - running' }
