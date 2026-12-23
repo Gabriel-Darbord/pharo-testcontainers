@@ -37,12 +37,9 @@ TCWaitForCommand >> description [
 
 { #category : 'testing' }
 TCWaitForCommand >> isMetBy: aContainer within: seconds [
-	"Docker refuses to run a command in a container that ended."
 
 	| result |
-	result := [ aContainer run: command ]
-		          on: TCDockerError
-		          do: [ :error | ^ self notYet: error messageText ].
+	result := aContainer run: command.
 	^ result isSuccess or: [
 			  self notYet: (String streamContents: [ :stream |
 					   stream << 'the exit code was ' << result exitCode asString << ' and the output '

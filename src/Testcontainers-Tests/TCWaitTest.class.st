@@ -78,6 +78,32 @@ TCWaitTest >> testCommandThatNeverSucceeds [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testConditionOfTheUser [
+	"The example of docs/waiting.md."
+
+	| container |
+	container := (self alpine: 'sleep 1; touch /ready; sleep 600')
+		             waitFor: (TCExampleWaitForFile new path: '/ready');
+		             start.
+	self assert: (container run: #( 'ls' '/ready' )) isSuccess
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testConditionOfTheUserInAContainerThatStops [
+	"Docker refuses a command in a container that stopped, or that stops at this moment. The condition does not have to know that."
+
+	#( 'echo no luck; exit 7' 'sleep 0.5; echo no luck; exit 7' 'sleep 1; echo no luck; exit 7' ) do: [ :command |
+			self shouldEndEarly: [
+					self
+						should: [
+								(self alpine: command)
+									waitFor: (TCExampleWaitForFile new path: '/ready');
+									start ]
+						raise: TCContainerStopped
+						saying: #( 'exit code 7' 'no luck' ) ] ]
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testContainerThatStopsDuringALook [
 	"A look may never end when the container stops at that moment, or may end with a success that came too late. Here the condition does that. The state of the container has the last word, also at the end of the time limit."
 
@@ -97,6 +123,29 @@ TCWaitTest >> testContainerThatStopsDuringALook [
 									start ]
 						raise: TCContainerStopped
 						saying: #( 'exit code 7' 'no luck' ) ] ]
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testErrorInALook [
+	"It goes to the user, unless the container stopped: then that is the reason."
+
+	self
+		should: [
+				(self alpine: 'sleep 600')
+					waitFor: (TCExampleWaitForBlock new block: [ :container | self error: 'the client broke' ]);
+					start ]
+		raise: Error
+		whoseDescriptionIncludes: 'the client broke'
+		description: 'the error of the condition'.
+	self
+		should: [
+				(self alpine: 'echo no luck; exit 7')
+					waitFor: (TCExampleWaitForBlock new block: [ :container |
+									 [ container isRunning ] whileTrue.
+									 self error: 'the client broke' ]);
+					start ]
+		raise: TCContainerStopped
+		saying: #( 'exit code 7' 'no luck' )
 ]
 
 { #category : 'tests' }
@@ -142,7 +191,7 @@ TCWaitTest >> testHttp [
 
 { #category : 'tests' }
 TCWaitTest >> testHttpAnswerThatComesSlowly [
-	"One byte each half second. The answer would be complete after a minute."
+	"One byte each half second. The answer would be complete after a minute. The status is there at once, but this condition asks for the whole answer."
 
 	| container |
 	container := (self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
@@ -151,9 +200,37 @@ TCWaitTest >> testHttpAnswerThatComesSlowly [
 				             expandMacros
 		             to: '/answer'
 		             mode: 8r755;
-		             waitFor: ((TCWaitForHttp path: '/' port: 80) timeLimit: 2 seconds);
+		             waitForHttp: '/' onPort: 80;
+		             waitFor: ((TCWaitForHttp path: '/' port: 80)
+				              condition: [ :response | response contents size = 120 ];
+				              timeLimit: 2 seconds);
 		             yourself.
 	self shouldEndEarly: [ self should: [ container start ] raise: TCWaitTimedOut ]
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testHttpAnswerThatIsNoText [
+	"A status needs no body. A condition gets the body, also when it is not in the encoding that is expected."
+
+	| container bodies |
+	bodies := OrderedCollection new.
+	container := (TCContainer image: TCTestImages nginx)
+		             copy: #[ 99 97 102 233 10 ] to: '/usr/share/nginx/html/index.html';
+		             copy: #[ 99 97 102 233 10 ] to: '/usr/share/nginx/html/bytes.bin';
+		             copy: 'café' to: '/usr/share/nginx/html/text.html';
+		             copy: '' to: '/usr/share/nginx/html/empty.html';
+		             waitForHttp: '/' onPort: 80;
+		             yourself.
+	#( '/' '/bytes.bin' '/text.html' '/empty.html' ) do: [ :path |
+			container waitFor: ((TCWaitForHttp path: path port: 80) condition: [ :response |
+						 bodies add: response contents.
+						 response isSuccess ]) ].
+	container start.
+	self assert: bodies asArray equals: {
+			('café' copyWith: Character lf).
+			#[ 99 97 102 233 10 ].
+			'café'.
+			'' }
 ]
 
 { #category : 'tests' }
@@ -187,6 +264,22 @@ TCWaitTest >> testImageStaysResponsive [
 			start ] ensure: [ ticker terminate ].
 	self assert: gaps size > 50.
 	self assert: gaps max < 500
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testLargeHttpAnswer [
+	"Zinc does not read more than 16 MB by itself."
+
+	| size |
+	size := 0.
+	(TCContainer image: TCTestImages nginx)
+		command: 'head -c 20000000 /dev/zero > /usr/share/nginx/html/index.html; exec nginx -g "daemon off;"';
+		waitForHttp: '/' onPort: 80;
+		waitFor: ((TCWaitForHttp path: '/' port: 80) condition: [ :response |
+						 size := response contents size.
+						 response isSuccess ]);
+		start.
+	self assert: size equals: 20000000
 ]
 
 { #category : 'tests' }

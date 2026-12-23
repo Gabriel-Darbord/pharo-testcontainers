@@ -44,6 +44,43 @@ TCContainerTest >> testContainerRemovedByAnotherDoesNotRun [
 	self deny: container isRunning
 ]
 
+{ #category : 'tests - using' }
+TCContainerTest >> testContentsOfFileThroughALink [
+
+	| container |
+	container := self alpine
+		             command:
+			             'ln -s ../etc/os-release /tmp/link; ln -s /tmp/link /tmp/second; ln -s /nowhere /tmp/broken; echo ready; sleep 600';
+		             waitForLog: 'ready';
+		             start.
+	#( '/etc/os-release' '/tmp/link' '/tmp/second' ) do: [ :each |
+			self assert: (container contentsOfFile: each) asString equals: (container run: {
+						 'cat'.
+						 each }) output ].
+	self
+		should: [ container contentsOfFile: '/tmp/broken' ]
+		raise: TCDockerError
+		whoseDescriptionIncludes: 'nowhere'
+		description: 'broken link'
+]
+
+{ #category : 'tests - using' }
+TCContainerTest >> testContentsOfWhatIsNoFile [
+
+	| container |
+	container := self alpine
+		             command: 'mkfifo /pipe; echo ready; sleep 600';
+		             waitForLog: 'ready';
+		             start.
+	#( '/etc' '/pipe' ) do: [ :each |
+			self
+				should: [ container contentsOfFile: each ]
+				raise: TCError
+				whoseDescriptionIncludes: 'is no file in the container'
+				description: each ].
+	self should: [ container contentsOfFile: '/nothing' ] raise: TCDockerError
+]
+
 { #category : 'tests - describing' }
 TCContainerTest >> testCopyBytesAndText [
 
@@ -71,6 +108,37 @@ TCContainerTest >> testCopyDirectory [
 		             copyFile: directory / 'one' to: '/etc/first';
 		             start.
 	self assert: (container run: 'cat /etc/mine/one /etc/mine/inner/two /etc/first') output equals: '121'
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testCopyDirectoryWithItsModes [
+	"A program stays one, and a directory without files is there too. The mode of a directory that the container already has does not change."
+
+	| directory container |
+	directory := FileReference newTempFilePrefix: 'testcontainers' suffix: ''.
+	container := self alpine.
+	[
+		(directory / 'sub' / 'empty') ensureCreateDirectory.
+		directory / 'tool.sh' writeStreamDo: [ :stream |
+				stream
+					<< '#!/bin/sh';
+					lf;
+					<< 'echo it runs' ].
+		directory / 'tool.sh' permissions: (FileSystemPermission posixPermissions: 8r750).
+		directory / 'sub' permissions: (FileSystemPermission posixPermissions: 8r700).
+		container
+			copyFile: directory to: '/data';
+			copyFile: directory to: '/tmp';
+			copyFile: directory / 'tool.sh' to: '/tool';
+			copyFile: directory / 'sub' / 'empty' to: '/nothing' ] ensure: [ directory ensureDeleteAll ].
+	container start.
+	self assert: (container run: #( '/tool' )) output equals: 'it runs<l>' expandMacros.
+	self assert: (container run: #( '/data/tool.sh' )) isSuccess.
+	self
+		assert:
+			(container run: #( 'stat' '-c' '%a %F' '/tool' '/data/tool.sh' '/data/sub' '/data/sub/empty' '/nothing' '/tmp' )) log lines
+				asArray
+		equals: #( '750 regular file' '750 regular file' '700 directory' '755 directory' '755 directory' '1777 directory' )
 ]
 
 { #category : 'tests - describing' }

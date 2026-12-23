@@ -33,18 +33,6 @@ TCDockerClient >> apiVersion [
 	^ version
 ]
 
-{ #category : 'operations - containers' }
-TCDockerClient >> archiveOf: aPath inContainer: anId [
-	"A tar archive of a file or a directory of the container."
-
-	^ (self
-		   get: {
-				   'containers'.
-				   anId.
-				   'archive' }
-		   query: { ('path' -> aPath) }) contents
-]
-
 { #category : 'operations - networks' }
 TCDockerClient >> connectContainer: anId toNetwork: aNetworkId aliases: aliases [
 
@@ -74,6 +62,26 @@ TCDockerClient >> containersLabelled: aLabel [
 	^ (self json: (self get: #( 'containers' 'json' ) query: {
 				    ('all' -> 'true').
 				    ('filters' -> (self filterOfLabel: aLabel)) })) collect: [ :each | each at: 'Id' ]
+]
+
+{ #category : 'operations - containers' }
+TCDockerClient >> contentsOfFile: aPath inContainer: anId [
+	"Docker answers a link as such, and says in a header where it leads in the end."
+
+	| response details target |
+	response := self
+		            get: {
+				            'containers'.
+				            anId.
+				            'archive' }
+		            query: { ('path' -> aPath) }.
+	details := STONJSON fromString: (response headers at: 'X-Docker-Container-Path-Stat') base64Decoded utf8Decoded.
+	target := details at: 'linkTarget'.
+	target ifNotEmpty: [ ^ self contentsOfFile: target inContainer: anId ].
+	^ (TCArchive contentsOfFileIn: response contents) ifNil: [
+			  TCError signal: (String streamContents: [ :stream |
+						   stream << aPath
+						   << ' is no file in the container, but for example a directory. Ask for one of the files in it, or read it with #run:.' ]) ]
 ]
 
 { #category : 'operations - containers' }

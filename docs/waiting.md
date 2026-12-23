@@ -40,6 +40,9 @@ count.
 The limit is for the whole wait. A command or an HTTP answer that has begun is ended when
 the time is over, even when it goes on writing.
 
+A wait for an HTTP status does not read the body of the answer. A `condition:` receives the
+whole body, in memory. A text that does not fit its encoding is read as Latin-1.
+
 ## When it goes wrong
 
 A container that stops while the library waits is a `TCContainerStopped` at once,
@@ -78,9 +81,21 @@ TCWait << #WaitForFile
 	slots: { #path };
 	package: 'MyProject-Tests'
 
+WaitForFile >> path: aString
+	path := aString
+
 WaitForFile >> description
 	^ 'the file ' , path
 
 WaitForFile >> isMetBy: aContainer within: seconds
 	^ (aContainer run: { 'test'. '-e'. path }) isSuccess
 ```
+
+```smalltalk
+container waitFor: (WaitForFile new path: '/ready')
+```
+
+When Docker refuses what the look asks for, as it does while a container stops, the
+condition is not met yet. Any other error in the look goes to whoever sent `start`, unless
+the container stopped: that is then the `TCContainerStopped`. So handle the errors that
+only mean "not yet", such as a refused connection, and answer false.

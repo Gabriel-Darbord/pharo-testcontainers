@@ -4,7 +4,7 @@ I write and read the tar archives in which Docker takes and gives files.
 	| archive |
 	archive := TCArchive new.
 	archive add: 'hello' asByteArray at: '/tmp/hello.txt' mode: 8r644.
-	TCArchive firstFileIn: archive contents
+	TCArchive contentsOfFileIn: archive contents
 "
 Class {
 	#name : 'TCArchive',
@@ -18,18 +18,20 @@ Class {
 }
 
 { #category : 'reading' }
-TCArchive class >> firstFileIn: aByteArray [
-	"Answer the bytes of the first file, or nil when there is none. Docker puts a file that was asked for alone in its archive. Some entries only carry more details about the next one: they are not files."
+TCArchive class >> contentsOfFileIn: aByteArray [
+	"Answer the bytes of the file that was asked for, or nil when it is something else, such as a directory with files in it. Docker puts what was asked for first. The entries before it only carry more details about it."
 
 	| input |
 	input := aByteArray readStream.
 	[ input atEnd ] whileFalse: [
-			| header size bytes |
+			| header size bytes type |
 			header := input next: 512.
 			header first = 0 ifTrue: [ ^ nil ].
 			size := self sizeIn: header.
 			bytes := input next: size.
-			('0' asByteArray , #[ 0 ] includes: (header at: 157)) ifTrue: [ ^ bytes ].
+			type := header at: 157.
+			('0' asByteArray , #[ 0 ] includes: type) ifTrue: [ ^ bytes ].
+			('xgLK' asByteArray includes: type) ifFalse: [ ^ nil ].
 			input skip: size negated \\ 512 ].
 	^ nil
 ]
@@ -44,6 +46,16 @@ TCArchive class >> sizeIn: aHeader [
 
 { #category : 'adding' }
 TCArchive >> add: aByteArray at: aPath mode: anInteger [
+
+	self
+		add: aByteArray
+		at: aPath
+		type: $0
+		mode: anInteger
+]
+
+{ #category : 'private' }
+TCArchive >> add: aByteArray at: aPath type: aCharacter mode: anInteger [
 	"A header has room for a path of 100 bytes. A longer path comes before it, as the content of an entry of its own."
 
 	| path |
@@ -56,9 +68,20 @@ TCArchive >> add: aByteArray at: aPath mode: anInteger [
 				contents: (path copyWith: 0) ].
 	self
 		addEntry: (path first: (path size min: 100))
-		type: $0
+		type: aCharacter
 		mode: anInteger
 		contents: aByteArray
+]
+
+{ #category : 'adding' }
+TCArchive >> addDirectoryAt: aPath mode: anInteger [
+	"A directory needs an entry only when it is empty or has a mode of its own. Docker makes the others for the files in them."
+
+	self
+		add: #[  ]
+		at: aPath
+		type: $5
+		mode: anInteger
 ]
 
 { #category : 'private' }

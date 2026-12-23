@@ -70,12 +70,6 @@ TCContainer >> beLeftAloneByRyuk [
 ]
 
 { #category : 'private' }
-TCContainer >> bytesOf: aFileReference [
-
-	^ aFileReference binaryReadStreamDo: [ :stream | stream upToEnd ]
-]
-
-{ #category : 'private' }
 TCContainer >> client [
 
 	^ session ifNil: [ self signalNotStarted ] ifNotNil: [ session client ]
@@ -102,9 +96,9 @@ TCContainer >> commandFrom: aCommand [
 
 { #category : 'accessing' }
 TCContainer >> contentsOfFile: aPath [
-	"The bytes of a file of the container. This needs no program in the container, not even a shell."
+	"The bytes of a file of the container, or of the one that a link leads to. This needs no program in the container, not even a shell."
 
-	^ TCArchive firstFileIn: (self client archiveOf: aPath inContainer: self id)
+	^ self client contentsOfFile: aPath inContainer: self id
 ]
 
 { #category : 'describing' }
@@ -118,31 +112,25 @@ TCContainer >> copy: contents to: aPath [
 TCContainer >> copy: contents to: aPath mode: anInteger [
 	"The mode is the one of chmod, as in 8r755 for a program. A second copy to the same path replaces the first."
 
-	files at: aPath put: {
-			(contents isString
+	files
+		add: (contents isString
 				 ifTrue: [ contents utf8Encoded ]
-				 ifFalse: [ contents asByteArray ]).
-			anInteger }
+				 ifFalse: [ contents asByteArray ])
+		to: aPath
+		mode: anInteger
 ]
 
 { #category : 'describing' }
 TCContainer >> copyFile: aFileReference to: aPath [
-	"Put a file of this machine in the container before it starts, or a directory with all that is in it."
+	"Put a file of this machine in the container before it starts, or a directory with all that is in it. Each keeps its mode, so a program can still run."
 
-	| root |
-	root := aFileReference asFileReference.
-	root isDirectory ifFalse: [ ^ self copy: (self bytesOf: root) to: aPath ].
-	root allFiles do: [ :each | self copy: (self bytesOf: each) to: ('/' join: { aPath } , (each relativeTo: root) segments) ]
+	files addFile: aFileReference asFileReference to: aPath
 ]
 
 { #category : 'private' }
 TCContainer >> copyFiles [
 
-	| archive |
-	files ifEmpty: [ ^ self ].
-	archive := TCArchive new.
-	files keysAndValuesDo: [ :path :each | archive add: each first at: path mode: each second ].
-	self client copyArchive: archive contents toContainer: self id
+	files isEmpty ifFalse: [ self client copyArchive: files archive toContainer: self id ]
 ]
 
 { #category : 'private' }
@@ -305,7 +293,7 @@ TCContainer >> initialize [
 	environment := OrderedDictionary new.
 	exposedPorts := OrderedCollection new.
 	labels := OrderedDictionary new.
-	files := OrderedDictionary new.
+	files := TCCopiedFiles new.
 	mounts := OrderedCollection new.
 	networks := OrderedDictionary new.
 	waits := OrderedCollection new.

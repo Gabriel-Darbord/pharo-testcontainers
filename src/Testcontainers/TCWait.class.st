@@ -34,14 +34,29 @@ TCWait >> description [
 ]
 
 { #category : 'private' }
+TCWait >> explainErrorsAbout: aContainer before: aDeadline in: aBlock [
+	"Docker refuses for example to run a command in a container that stops at this moment. Then the condition is not met yet. Any other error goes to the user, unless the container stopped: that is then the reason, and is what the user has to know."
+
+	^ [
+		  aBlock
+			  on: TCDockerError
+			  do: [ :error | self notYet: error messageText ] ]
+		  on: Error
+		  do: [ :error |
+				  (self isRunning: aContainer before: aDeadline) ifTrue: [ error pass ].
+				  self notYet: error description ]
+]
+
+{ #category : 'private' }
 TCWait >> isMetBy: aContainer before: aDeadline [
 	"Look once, and end the look when the time is over, even when what is looked at goes on answering. The second more leaves the end of the look to this method."
 
 	| seconds |
 	seconds := aDeadline secondsLeft.
-	^ [ self whileNotStopped: aContainer do: [ self isMetBy: aContainer within: seconds + 1 ] ]
-		  valueWithin: seconds seconds
-		  onTimeout: [ self lookDidNotEnd ]
+	^ self explainErrorsAbout: aContainer before: aDeadline in: [
+			  [ self whileNotStopped: aContainer do: [ self isMetBy: aContainer within: seconds + 1 ] ]
+				  valueWithin: seconds seconds
+				  onTimeout: [ self lookDidNotEnd ] ]
 ]
 
 { #category : 'testing' }

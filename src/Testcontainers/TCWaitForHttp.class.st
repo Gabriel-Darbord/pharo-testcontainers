@@ -12,7 +12,8 @@ Class {
 	#instVars : [
 		'port',
 		'path',
-		'condition'
+		'condition',
+		'needsBody'
 	],
 	#category : 'Testcontainers-Waiting',
 	#package : 'Testcontainers',
@@ -29,9 +30,10 @@ TCWaitForHttp class >> path: aPath port: aPort [
 
 { #category : 'accessing' }
 TCWaitForHttp >> condition: aBlock [
-	"aBlock receives the ZnResponse and answers whether it is the one waited for."
+	"aBlock receives the ZnResponse, with its whole body, and answers whether it is the one waited for."
 
-	condition := aBlock
+	condition := aBlock.
+	needsBody := true
 ]
 
 { #category : 'accessing' }
@@ -48,22 +50,23 @@ TCWaitForHttp >> getFrom: aHost port: aPort within: seconds [
 	client := ZnClient new.
 	^ [
 		  client
-			  beOneShot;
+			  streaming: true;
 			  followRedirects: false;
 			  numberOfRetries: 0;
 			  timeout: seconds;
 			  host: aHost;
 			  port: aPort;
 			  path: path;
-			  get;
-			  response ] ensure: [ client close ]
+			  get.
+		  needsBody ifTrue: [ self readBodyOf: client response ].
+		  client response ] ensure: [ client close ]
 ]
 
 { #category : 'initialization' }
 TCWaitForHttp >> initialize [
 
 	super initialize.
-	self condition: [ :response | response isSuccess ]
+	self statusCondition: [ :status | status between: 200 and: 299 ]
 ]
 
 { #category : 'testing' }
@@ -90,8 +93,40 @@ TCWaitForHttp >> prepare: aContainer [
 	aContainer exposePort: port
 ]
 
+{ #category : 'private' }
+TCWaitForHttp >> readBodyOf: aResponse [
+	"Zinc refuses a large body, and a text with a byte that does not fit its encoding. Neither says anything about the service, so both are read here."
+
+	| type bytes |
+	type := aResponse contentType ifNil: [ ZnMimeType textPlain ].
+	bytes := aResponse entity ifNil: [ #[  ] ] ifNotNil: [ :entity | entity stream upToEnd asByteArray ].
+	aResponse entity: (type isBinary
+			 ifTrue: [ ZnByteArrayEntity with: bytes type: type ]
+			 ifFalse: [
+					 (ZnStringEntity type: type)
+						 string: (self textOf: bytes encodedIn: type charSet);
+						 yourself ])
+]
+
 { #category : 'accessing' }
 TCWaitForHttp >> status: anInteger [
 
-	self condition: [ :response | response code = anInteger ]
+	self statusCondition: [ :status | status = anInteger ]
+]
+
+{ #category : 'private' }
+TCWaitForHttp >> statusCondition: aBlock [
+	"aBlock receives the status alone. So the body is not read, whatever its size and its kind."
+
+	condition := [ :response | aBlock value: response code ].
+	needsBody := false
+]
+
+{ #category : 'private' }
+TCWaitForHttp >> textOf: bytes encodedIn: aName [
+	"In Latin-1, each byte is a character. So it reads what no other encoding does, and what names an encoding that Pharo does not know."
+
+	^ [ bytes decodeWith: (aName ifNil: [ 'utf-8' ]) ]
+		  on: Error
+		  do: [ bytes decodeWith: 'iso-8859-1' ]
 ]

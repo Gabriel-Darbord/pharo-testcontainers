@@ -27,7 +27,7 @@ a Playground, it lives until you send it `stop` or the image quits.
 | `environmentAt: 'LANG' put: 'C'` | Sets an environment variable. |
 | `copy: 'text' to: '/etc/my.conf'` | Writes a file before the container starts. Bytes work too. |
 | `copy: 'text' to: '/run.sh' mode: 8r755` | The same, with the mode of the file. |
-| `copyFile: aFileReference to: '/data'` | Copies a file, or a directory with all that is in it. |
+| `copyFile: aFileReference to: '/data'` | Copies a file, or a directory with all that is in it. Their modes are kept. |
 | `mount: aFileReference at: '/data'` | Shares a file or a directory of the machine where Docker runs. |
 | `exposePort: 80` | Makes a port reachable. Write `'53/udp'` for a UDP port. |
 | `labelAt: 'com.example.team' put: 'red'` | Adds a label. Labels that start with `org.testcontainers` are refused. |
@@ -35,6 +35,12 @@ a Playground, it lives until you send it `stop` or the image quits.
 | `waitFor: aWait` | Says when the container is ready: see [Waiting](waiting.md). |
 | `timeLimit: 2 minutes` | How long each condition may take. The default is one minute. |
 | `customize: aBlock` | Changes the request that is sent to Docker. The same labels are refused in it. |
+
+What is copied belongs to `root` in the container. A service that runs as another user
+cannot read a file that only its owner may read: give such a file another mode with
+`copy:to:mode:`. A link is copied as the file or the directory it leads to, and one that
+leads nowhere is left out. The directory at the path itself, here `/data`, keeps the mode it
+has in the container.
 
 An image without a tag is refused. Docker would take `latest`, and a test would
 change from one day to the next. For the same result each time, add the digest:
@@ -55,7 +61,7 @@ log in to registries. For an image that needs a login, run `docker pull` first.
 | `addressFor: 80` | Both, as in `'127.0.0.1:55001'`. |
 | `log` | What the container wrote until now: `contents`, `lines`, `output`, `errorOutput`. |
 | `run: #( 'ls' '/etc' )` | The result of a command in the container: `exitCode`, `isSuccess`, `output`, `errorOutput`. |
-| `contentsOfFile: '/etc/hosts'` | The bytes of a file of the container. |
+| `contentsOfFile: '/etc/hosts'` | The bytes of a file of the container. A link is followed, and a directory is an error. |
 | `details` | What `docker inspect` shows. |
 | `isRunning` | Whether its program still runs. |
 | `stop` | Stops the container at once and removes it with its volumes. |
