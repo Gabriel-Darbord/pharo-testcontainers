@@ -1,0 +1,13 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'Testcontainers',
+      #directory : 'src',
+      #load : [ 'Checks' ],
+      #platforms : [ #pharo ]
+    }
+  ],
+  #testing : {
+    #packages : [ 'Testcontainers-Tests' ]
+  }
+}

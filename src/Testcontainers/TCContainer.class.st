@@ -7,7 +7,7 @@ I am a container: first its description, then, once started, the running contain
 		copy: 'hello' to: '/usr/share/nginx/html/index.html';
 		waitForHttp: '/' onPort: 80;
 		start.
-	('http://' , (web addressFor: 80)) asUrl retrieveContents.
+	('http://' , (web addressFor: 80)) asZnUrl retrieveContents.
 	web stop
 
 Docker chooses my name and my ports on the host, so that two runs never meet.
