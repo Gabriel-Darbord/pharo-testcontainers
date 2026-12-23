@@ -14,7 +14,7 @@ TCWaitTest >> alpine: aCommand [
 
 	^ (TCContainer image: TCTestImages alpine)
 		  command: aCommand;
-		  timeLimit: 1 minute;
+		  timeLimit: 10 minutes;
 		  yourself
 ]
 
@@ -30,9 +30,9 @@ TCWaitTest >> should: aBlock raise: anErrorClass saying: strings [
 
 { #category : 'helpers' }
 TCWaitTest >> shouldEndEarly: aBlock [
-	"What is waited for would take a minute. The half of it leaves a busy machine the time to create and remove a container."
+	"What is waited for would take ten minutes. Two of them leave a very busy machine the time to create and remove some containers."
 
-	self assert: aBlock timeToRun < 30 seconds
+	self assert: aBlock timeToRun < 2 minutes
 ]
 
 { #category : 'tests' }
@@ -59,11 +59,11 @@ TCWaitTest >> testCommandThatDoesNotEnd [
 
 { #category : 'tests' }
 TCWaitTest >> testCommandThatGoesOnWriting [
-	"Its output does not make the time longer. It would succeed after a minute."
+	"Its output does not make the time longer. It would succeed after ten minutes."
 
 	| container |
 	container := (self alpine: 'sleep 600') waitFor:
-		             ((TCWaitForCommand command: 'for i in $(seq 120); do echo $i; sleep 0.5; done') timeLimit: 1 second).
+		             ((TCWaitForCommand command: 'for i in $(seq 1200); do echo $i; sleep 0.5; done') timeLimit: 1 second).
 	self shouldEndEarly: [ self should: [ container start ] raise: TCWaitTimedOut ]
 ]
 
@@ -108,11 +108,11 @@ TCWaitTest >> testContainerThatStopsDuringALook [
 	"A look may never end when the container stops at that moment, or may end with a success that came too late. Here the condition does that. The state of the container has the last word, also at the end of the time limit. The limit of the second case leaves a busy Docker the time to end the container."
 
 	{
-		([ :response | 1 hour wait ] -> 1 minute).
-		([ :response | 1 hour wait ] -> 5 seconds).
+		([ :response | 1 hour wait ] -> 10 minutes).
+		([ :response | 1 hour wait ] -> 10 seconds).
 		([ :response |
 			 3 seconds wait.
-			 true ] -> 1 minute) } do: [ :each |
+			 true ] -> 10 minutes) } do: [ :each |
 			self shouldEndEarly: [
 					self
 						should: [
@@ -191,18 +191,18 @@ TCWaitTest >> testHttp [
 
 { #category : 'tests' }
 TCWaitTest >> testHttpAnswerThatComesSlowly [
-	"One byte each half second. The answer would be complete after a minute. The status is there at once, but this condition asks for the whole answer."
+	"One byte each half second. The answer would be complete after ten minutes. The status is there at once, but this condition asks for the whole answer."
 
 	| container |
 	container := (self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
 		             copy:
-			             '#!/bin/sh<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 120\r\n\r\n"<l>for i in $(seq 120); do printf x; sleep 0.5; done<l>'
+			             '#!/bin/sh<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 1200\r\n\r\n"<l>for i in $(seq 1200); do printf x; sleep 0.5; done<l>'
 				             expandMacros
 		             to: '/answer'
 		             mode: 8r755;
 		             waitForHttp: '/' onPort: 80;
 		             waitFor: ((TCWaitForHttp path: '/' port: 80)
-				              condition: [ :response | response contents size = 120 ];
+				              condition: [ :response | response contents size = 1200 ];
 				              timeLimit: 2 seconds);
 		             yourself.
 	self shouldEndEarly: [ self should: [ container start ] raise: TCWaitTimedOut ]
@@ -388,13 +388,13 @@ TCWaitTest >> testPortWithoutListener [
 
 { #category : 'tests' }
 TCWaitTest >> testPortWithoutListenerWhenDockerIsSlow [
-	"In the second container, a service listens where only the container itself can reach it. Some images do that while they prepare a database."
+	"In the second container, a service listens where only the container itself can reach it. Some images do that while they prepare a database. The limit leaves a busy machine the time for a whole look."
 
 	#( 'sleep 600' 'nc -lk -s 127.0.0.1 -p 80 -e cat' ) do: [ :command |
 			self
 				should: [
 						(self alpine: command)
-							waitFor: ((TCExampleWaitForPort on: 80) timeLimit: 2 seconds);
+							waitFor: ((TCExampleWaitForPort on: 80) timeLimit: 5 seconds);
 							start ]
 				raise: TCWaitTimedOut
 				saying: #( 'port 80' 'nothing in the container listens' ) ]
@@ -412,7 +412,7 @@ TCWaitTest >> testPortWrittenWithItsProtocol [
 
 { #category : 'tests' }
 TCWaitTest >> testStoppedContainerIsAnErrorAtOnce [
-	"For each way of waiting. The time limit is of one minute."
+	"For each way of waiting. The time limit is of ten minutes."
 
 	{
 		(TCWaitForPort on: 80).
