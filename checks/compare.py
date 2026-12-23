@@ -62,8 +62,8 @@ EXPLAINED_SCENARIOS = {
     ),
     "a container that stops early, waiting for a port": (
         STOPPED,
-        failed("out of time", True, True),
-        "a container that ended has no port any more. Python waits for the port to appear and says that the time is over; Pharo says that the container stopped",
+        went_well(),
+        "nothing listens in the container, but Docker accepts the connection while it runs. Python takes that for a success, and does not see that it stops; Pharo says that it stopped",
     ),
     "a container that stops early, waiting for a command": (
         STOPPED,

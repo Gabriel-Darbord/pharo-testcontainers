@@ -55,8 +55,11 @@ These are the differences in what a test sees:
 - After a container that accepts connections late, Python goes on too early. It takes the
   connection that Docker accepts for the service.
 - Python accepts a number of times for a line of the log, and goes on after the first.
-- When a container stops while Python waits for a port or a command, Python says at the end
-  of the time limit that the time is over. This library says at once that it stopped.
+- When a container stops while Python waits for a command, Python says at the end of the time
+  limit that the time is over. This library says at once that it stopped.
+- When nothing listens on a port, Python takes the connection that Docker accepts for a
+  success, also when the container stops a moment later. This library waits, and says that
+  the container stopped or that the time is over.
 
 ## The tests of other projects
 

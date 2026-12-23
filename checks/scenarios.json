@@ -107,7 +107,7 @@
       "then": [] },
 
     { "name": "a container that stops early, waiting for a port",
-      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 10 } ],
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; sleep 1; exit 7" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 10 } ],
       "then": [] },
 
     { "name": "a container that stops early, waiting for a command",
