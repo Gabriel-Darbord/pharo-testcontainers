@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 CODE = (
-    "| result | TCFailurePrinter enable. result := TestResult new. "
+    "| result | TCFailurePrinter isEnabled: true. result := TestResult new. "
     "((TestCase allSubclasses select: [ :each | each package name = 'Testcontainers-Tests' and: [ each isAbstract not ] ]) "
     "collect: [ :each | each suite ]) do: [ :each | each run: result ]. "
     "result printString , ' ' , ((result failures asArray , result errors asArray) "

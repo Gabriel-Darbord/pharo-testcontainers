@@ -1,8 +1,8 @@
 "
 I print the exception of each test that fails on the standard output. The result of a suite names these tests, but does not keep their exceptions. The script checks/two_at_once.py enables me: I am disabled by default.
 
-	TCFailurePrinter enable.
-	TCWaitTest suite run
+	TCFailurePrinter isEnabled: true.
+	(TCExampleTest selector: #fails) run
 "
 Class {
 	#name : 'TCFailurePrinter',
