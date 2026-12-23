@@ -5,7 +5,7 @@ What it does with containers is tested through TCContainer.
 "
 Class {
 	#name : 'TCDockerClientTest',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#instVars : [
 		'listener'
 	],

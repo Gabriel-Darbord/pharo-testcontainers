@@ -89,13 +89,14 @@ TCTestService >> endOfLogOf: aContainer [
 
 { #category : 'controlling' }
 TCTestService >> handleException: anException [
-	"Give the end of the logs to whoever reads the failure. A skipped test or a warning is no failure."
+	"Give the end of the logs to whoever reads the failure. A skipped test or a warning is no failure. The time limit of the test does not count here: SUnit repeats its signal as long as the test runs, and would end the reading of the logs."
 
 	| logs |
 	(TestResult failure , TestResult error handles: anException) ifFalse: [ ^ self ].
-	logs := self startedContainers
-		        reject: [ :each | self doesMessageOf: anException showLogOf: each ]
-		        thenCollect: [ :each | self endOfLogOf: each ].
+	logs := self withoutTimeLimitDo: [
+			        self startedContainers
+				        reject: [ :each | self doesMessageOf: anException showLogOf: each ]
+				        thenCollect: [ :each | self endOfLogOf: each ] ].
 	logs ifEmpty: [ ^ self ].
 	anException messageText: (String streamContents: [ :stream |
 				 stream << anException messageText.

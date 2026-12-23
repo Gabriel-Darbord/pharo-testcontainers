@@ -109,6 +109,15 @@ TCTestServiceTest >> testSkippedTest [
 	self assertNothingLeft
 ]
 
+{ #category : 'tests - reporting' }
+TCTestServiceTest >> testSlowLogIsShown [
+
+	| message |
+	message := self messageOf: (TCExampleTest selector: #takesTooLongWithASlowLog).
+	self assert: (message includesSubstring: 'from the container') description: message.
+	self assertNothingLeft
+]
+
 { #category : 'tests - cleaning' }
 TCTestServiceTest >> testTerminatedTest [
 
@@ -131,7 +140,6 @@ TCTestServiceTest >> testTestOutOfTime [
 TCTestServiceTest >> testTestTerminatedWhileItsContainerStarts [
 	"Whatever the moment, the container is never created, or it is removed."
 
-	self timeLimit: 1 minute.
 	0 to: 600 by: 40 do: [ :milliseconds |
 			| process before |
 			before := self containersOfTheSession.

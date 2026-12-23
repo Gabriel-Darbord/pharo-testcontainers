@@ -3,7 +3,7 @@ I test the end of a session: closed by hand, by an image that quits, or by the d
 "
 Class {
 	#name : 'TCSessionTest',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#instVars : [
 		'session'
 	],
@@ -119,7 +119,6 @@ TCSessionTest >> testReaperRemovesWhatADeadImageLeaves [
 	"Ryuk sees the same as when the image dies: the connection closes."
 
 	| deadline |
-	self timeLimit: 2 minutes.
 	self within: [
 			(TCContainer image: TCTestImages alpine)
 				command: #( 'sleep' '600' );

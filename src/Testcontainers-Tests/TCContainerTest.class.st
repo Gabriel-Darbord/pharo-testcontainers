@@ -3,7 +3,7 @@ I test the description of a container and what one asks from a running one, with
 "
 Class {
 	#name : 'TCContainerTest',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#category : 'Testcontainers-Tests-Containers',
 	#package : 'Testcontainers-Tests',
 	#tag : 'Containers'

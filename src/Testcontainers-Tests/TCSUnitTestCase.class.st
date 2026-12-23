@@ -3,7 +3,7 @@ I am the superclass of the tests that run other tests, the examples of this pack
 "
 Class {
 	#name : 'TCSUnitTestCase',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#category : 'Testcontainers-Tests-SUnit',
 	#package : 'Testcontainers-Tests',
 	#tag : 'SUnit'

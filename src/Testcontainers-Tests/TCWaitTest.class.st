@@ -3,7 +3,7 @@ I test each way of waiting for a container: when it becomes ready, when it does 
 "
 Class {
 	#name : 'TCWaitTest',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#category : 'Testcontainers-Tests-Waiting',
 	#package : 'Testcontainers-Tests',
 	#tag : 'Waiting'

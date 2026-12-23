@@ -65,7 +65,8 @@ OrderDatabase class >> lastsWholeRun
 
 SUnit gives a test a time limit, ten seconds by default. The time a container
 takes to start does not count: waiting for a container has
-[its own limits](waiting.md).
+[its own limits](waiting.md). Reading the logs for the message of a failure does not
+count either. What the test does with its container counts.
 
 ## Failing tests show the log
 

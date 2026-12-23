@@ -3,7 +3,7 @@ I test that each service can be used as soon as it is started, with the address 
 "
 Class {
 	#name : 'TCServiceTest',
-	#superclass : 'TestCase',
+	#superclass : 'TCDockerTestCase',
 	#category : 'Testcontainers-Tests-Services',
 	#package : 'Testcontainers-Tests',
 	#tag : 'Services'

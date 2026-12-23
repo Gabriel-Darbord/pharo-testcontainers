@@ -38,6 +38,14 @@ TCExampleTest class >> lastId [
 	^ lastId
 ]
 
+{ #category : 'helpers' }
+TCExampleTest >> containerClass [
+
+	^ testSelector = #takesTooLongWithASlowLog
+		  ifTrue: [ TCExampleSlowContainer ]
+		  ifFalse: [ TCContainer ]
+]
+
 { #category : 'examples' }
 TCExampleTest >> fails [
 
@@ -93,7 +101,7 @@ TCExampleTest >> skips [
 { #category : 'helpers' }
 TCExampleTest >> startContainer: aCommand [
 
-	container := (TCContainer image: TCTestImages alpine)
+	container := (self containerClass image: TCTestImages alpine)
 		             command: aCommand;
 		             waitForLog: 'from the container';
 		             start.
@@ -110,6 +118,14 @@ TCExampleTest >> startsAContainerThatStops [
 TCExampleTest >> takesTooLong [
 
 	self timeLimit: 500 milliSeconds.
+	1 minute wait
+]
+
+{ #category : 'examples' }
+TCExampleTest >> takesTooLongWithASlowLog [
+	"SUnit repeats its signal while the log is read."
+
+	self timeLimit: 300 milliSeconds.
 	1 minute wait
 ]
 
