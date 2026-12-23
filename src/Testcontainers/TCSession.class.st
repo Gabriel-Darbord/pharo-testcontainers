@@ -1,7 +1,7 @@
 "
 I am one run of an image that uses containers. Everything I create carries a label with my id, and only what carries it is ever removed.
 
-I end when the image quits: I remove what is left. When the image dies without quitting, the reaper does it. An image that was saved and is started again gets a new session, so it does not take the containers of the earlier run for its own.
+I end when the image quits: I remove what is left. When the image dies without quitting, Ryuk does it: see TCReaper. An image that was saved and is started again gets a new session, so it does not take the containers of the earlier run for its own.
 
 	TCSession current close
 
@@ -17,7 +17,8 @@ Class {
 		'containers',
 		'networks',
 		'sharedContainers',
-		'mutex'
+		'mutex',
+		'reaperMutex'
 	],
 	#classInstVars : [
 		'current'
@@ -31,6 +32,36 @@ Class {
 TCSession class >> current [
 
 	^ current ifNil: [ current := self new ]
+]
+
+{ #category : 'private' }
+TCSession class >> forget: aSession [
+	"aSession is closed. The next container starts another one."
+
+	current == aSession ifTrue: [ current := nil ]
+]
+
+{ #category : 'class initialization' }
+TCSession class >> initialize [
+
+	SessionManager default registerUserClassNamed: self name
+]
+
+{ #category : 'system startup' }
+TCSession class >> shutDown: isImageQuitting [
+	"Quitting does not wait for ever for a Docker that does not answer. Ryuk removes what is left."
+
+	(isImageQuitting and: [ current isNotNil ]) ifFalse: [ ^ self ].
+	[ current close ] valueWithin: 30 seconds onTimeout: [ current := nil ]
+]
+
+{ #category : 'system startup' }
+TCSession class >> startUp: isImageStarting [
+	"This message also arrives after the image was only saved: the session then goes on."
+
+	(isImageStarting and: [ current isNotNil ]) ifFalse: [ ^ self ].
+	current forget.
+	current := nil
 ]
 
 { #category : 'accessing' }
@@ -68,6 +99,18 @@ TCSession >> client: aDockerClient [
 ]
 
 { #category : 'operations' }
+TCSession >> close [
+	"Remove everything the session created. What cannot be removed does not stop the rest: Ryuk tries again when it sees the connection closed."
+
+	self containers do: [ :each | self tryTo: [ each stop ] ].
+	self networks do: [ :each | self tryTo: [ each remove ] ].
+	reaper ifNotNil: [ reaper leave ].
+	reaper := nil.
+	sharedContainers removeAll.
+	self class forget: self
+]
+
+{ #category : 'operations' }
 TCSession >> complete: aBlock [
 	"Evaluate aBlock up to its end, even when the process that asks for it is terminated or interrupted by the time limit of a test. Otherwise a container could be created whose identifier nobody received.
 
@@ -92,6 +135,17 @@ TCSession >> containers [
 	^ mutex critical: [ containers copy ]
 ]
 
+{ #category : 'operations' }
+TCSession >> forget [
+	"The image was saved with me and is started again. What I created belongs to the earlier run: nothing in this image may use or remove it."
+
+	containers , networks do: [ :each | each forget ].
+	containers removeAll.
+	networks removeAll.
+	sharedContainers removeAll.
+	reaper := nil
+]
+
 { #category : 'accessing' }
 TCSession >> id [
 
@@ -106,7 +160,8 @@ TCSession >> initialize [
 	containers := OrderedCollection new.
 	networks := OrderedCollection new.
 	sharedContainers := Dictionary new.
-	mutex := Mutex new
+	mutex := Mutex new.
+	reaperMutex := Mutex new
 ]
 
 { #category : 'accessing' }
@@ -134,9 +189,17 @@ TCSession >> networks [
 
 { #category : 'operations' }
 TCSession >> prepare [
-	"Called before anything is created. Signal TCDockerUnavailable when there is no Docker."
+	"Called before anything is created. Signal TCDockerUnavailable when there is no Docker, and TCReaperNotStarted when nothing would clean up after the death of this image."
 
-	self client version
+	self client version.
+	TCSettings current reaperDisabled ifFalse: [ self complete: [ reaperMutex critical: [ self startReaper ] ] ]
+]
+
+{ #category : 'accessing' }
+TCSession >> reaper [
+	"The one that cleans up after this image, or nil before the first container and when the settings say to do without."
+
+	^ reaper
 ]
 
 { #category : 'registering' }
@@ -160,4 +223,24 @@ TCSession >> sharedContainerFor: aKey ifAbsentPut: aBlock [
 	(container isNotNil and: [ container isRunning ]) ifTrue: [ ^ container ].
 	container ifNotNil: [ container stop ].
 	^ sharedContainers at: aKey put: aBlock value
+]
+
+{ #category : 'private' }
+TCSession >> startReaper [
+	"One Ryuk is enough for the session. When it was removed by hand, another one takes over."
+
+	(reaper isNotNil and: [ reaper isWatching or: [ reaper watchAgain ] ]) ifTrue: [ ^ self ].
+	reaper := nil.
+	reaper := TCReaper new
+		          session: self;
+		          start;
+		          yourself
+]
+
+{ #category : 'private' }
+TCSession >> tryTo: aBlock [
+
+	aBlock
+		on: TCError
+		do: [ :error | self traceCr: 'Testcontainers could not clean up: ' , error messageText ]
 ]

@@ -32,7 +32,7 @@ TCNetwork >> createIn: aSession [
 	session addNetwork: self
 ]
 
-{ #category : 'private' }
+{ #category : 'operations' }
 TCNetwork >> forget [
 	"The next container that joins me creates another network."
 
@@ -70,10 +70,7 @@ TCNetwork >> leftBy: aContainer [
 
 	lifeCycle critical: [
 			members remove: aContainer ifAbsent: [ ].
-			(id isNotNil and: [ members isEmpty ]) ifTrue: [
-					session client removeNetwork: id.
-					session removeNetwork: self.
-					self forget ] ]
+			members ifEmpty: [ self removeFromDocker ] ]
 ]
 
 { #category : 'accessing' }
@@ -81,4 +78,20 @@ TCNetwork >> name [
 	"A name nobody else has. Containers use aliases, not this name."
 
 	^ name ifNil: [ name := 'testcontainers-' , UUID new asString ]
+]
+
+{ #category : 'operations' }
+TCNetwork >> remove [
+	"The last container that leaves me removes me by itself. This is for the end of a session."
+
+	lifeCycle critical: [ self removeFromDocker ]
+]
+
+{ #category : 'private' }
+TCNetwork >> removeFromDocker [
+
+	id ifNil: [ ^ self ].
+	session client removeNetwork: id.
+	session removeNetwork: self.
+	self forget
 ]

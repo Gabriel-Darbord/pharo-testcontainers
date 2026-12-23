@@ -229,8 +229,9 @@ TCContainer >> exposePort: aPort [
 	(exposedPorts includes: key) ifFalse: [ exposedPorts add: key ]
 ]
 
-{ #category : 'private' }
+{ #category : 'operations' }
 TCContainer >> forget [
+	"The container belonged to an earlier run of the image, or is removed."
 
 	id := nil.
 	ports := nil
@@ -471,8 +472,14 @@ TCContainer >> start [
 { #category : 'private' }
 TCContainer >> startAndWait [
 
+	self startIn: TCSession current prepare
+]
+
+{ #category : 'private' }
+TCContainer >> startIn: aSession [
+
 	isWanted := true.
-	session := TCSession current prepare.
+	session := aSession.
 	self
 		pullImage;
 		create;
