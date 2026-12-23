@@ -14,7 +14,7 @@ TCWaitTest >> alpine: aCommand [
 
 	^ (TCContainer image: TCTestImages alpine)
 		  command: aCommand;
-		  timeLimit: 8 seconds;
+		  timeLimit: 1 minute;
 		  yourself
 ]
 
@@ -29,11 +29,10 @@ TCWaitTest >> should: aBlock raise: anErrorClass saying: strings [
 ]
 
 { #category : 'helpers' }
-TCWaitTest >> shouldTimeOutWithin: aDuration container: aContainer [
+TCWaitTest >> shouldEndEarly: aBlock [
+	"What is waited for would take a minute. The half of it leaves a busy machine the time to create and remove a container."
 
-	| duration |
-	duration := [ self should: [ aContainer start ] raise: TCWaitTimedOut ] timeToRun.
-	self assert: duration < aDuration
+	self assert: aBlock timeToRun < 30 seconds
 ]
 
 { #category : 'tests' }
@@ -60,10 +59,12 @@ TCWaitTest >> testCommandThatDoesNotEnd [
 
 { #category : 'tests' }
 TCWaitTest >> testCommandThatGoesOnWriting [
-	"Its output does not make the time longer."
+	"Its output does not make the time longer. It would succeed after a minute."
 
-	self shouldTimeOutWithin: 3 seconds container: ((self alpine: 'sleep 600') waitFor:
-			 ((TCWaitForCommand command: 'for i in 1 2 3 4 5 6 7 8 9 10; do echo $i; sleep 0.5; done') timeLimit: 1 second))
+	| container |
+	container := (self alpine: 'sleep 600') waitFor:
+		             ((TCWaitForCommand command: 'for i in $(seq 120); do echo $i; sleep 0.5; done') timeLimit: 1 second).
+	self shouldEndEarly: [ self should: [ container start ] raise: TCWaitTimedOut ]
 ]
 
 { #category : 'tests' }
@@ -119,16 +120,18 @@ TCWaitTest >> testHttp [
 
 { #category : 'tests' }
 TCWaitTest >> testHttpAnswerThatComesSlowly [
-	"One byte each half second."
+	"One byte each half second. The answer would be complete after a minute."
 
-	self shouldTimeOutWithin: 5 seconds container: ((self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
-			 copy:
-				 '#!/bin/sh<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 20\r\n\r\n"<l>for i in $(seq 20); do printf x; sleep 0.5; done<l>'
-					 expandMacros
-			 to: '/answer'
-			 mode: 8r755;
-			 waitFor: ((TCWaitForHttp path: '/' port: 80) timeLimit: 2 seconds);
-			 yourself)
+	| container |
+	container := (self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
+		             copy:
+			             '#!/bin/sh<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 120\r\n\r\n"<l>for i in $(seq 120); do printf x; sleep 0.5; done<l>'
+				             expandMacros
+		             to: '/answer'
+		             mode: 8r755;
+		             waitFor: ((TCWaitForHttp path: '/' port: 80) timeLimit: 2 seconds);
+		             yourself.
+	self shouldEndEarly: [ self should: [ container start ] raise: TCWaitTimedOut ]
 ]
 
 { #category : 'tests' }
@@ -235,35 +238,31 @@ TCWaitTest >> testPortWithoutListener [
 
 { #category : 'tests' }
 TCWaitTest >> testStoppedContainerIsAnErrorAtOnce [
-	"For each way of waiting. The time limit is of 8 seconds."
+	"For each way of waiting. The time limit is of one minute."
 
 	{
 		(TCWaitForPort on: 80).
 		(TCWaitForLog line: 'ready').
 		(TCWaitForHttp path: '/' port: 80).
 		(TCWaitForCommand command: #( 'false' )) } do: [ :wait |
-			| duration |
-			duration := [
-				            self
-					            should: [
-							            (self alpine: 'echo no luck; sleep 0.5; exit 7')
-								            waitFor: wait;
-								            start ]
-					            raise: TCContainerStopped
-					            saying: #( 'exit code 7' 'no luck' ) ] timeToRun.
-			self assert: duration < 5 seconds ]
+			self shouldEndEarly: [
+					self
+						should: [
+								(self alpine: 'echo no luck; sleep 0.5; exit 7')
+									waitFor: wait;
+									start ]
+						raise: TCContainerStopped
+						saying: #( 'exit code 7' 'no luck' ) ] ]
 ]
 
 { #category : 'tests' }
 TCWaitTest >> testTheTimeLimitOfAConditionWins [
 
-	| duration |
-	duration := [
-		            self
-			            should: [
-					            (self alpine: 'sleep 600')
-						            waitFor: ((TCWaitForLog line: 'ready') timeLimit: 500 milliSeconds);
-						            start ]
-			            raise: TCWaitTimedOut ] timeToRun.
-	self assert: duration < 5 seconds
+	self shouldEndEarly: [
+			self
+				should: [
+						(self alpine: 'sleep 600')
+							waitFor: ((TCWaitForLog line: 'ready') timeLimit: 500 milliSeconds);
+							start ]
+				raise: TCWaitTimedOut ]
 ]

@@ -63,10 +63,10 @@ TCExampleTest >> failsInSetUp [
 TCExampleTest >> passes [
 	"The container takes longer to start than the test may take."
 
-	self timeLimit: 700 milliSeconds.
-	self startContainer: 'sleep 1; echo from the container; sleep 600'.
+	self timeLimit: 2 seconds.
+	self startContainer: 'sleep 2.5; echo from the container; sleep 600'.
 	self assert: container isRunning.
-	self assert: self executionEnvironment maxTimeForTest equals: 700 milliSeconds
+	self assert: self executionEnvironment maxTimeForTest equals: 2 seconds
 ]
 
 { #category : 'running' }
