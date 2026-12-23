@@ -68,9 +68,9 @@ TCWait >> isMetBy: aContainer within: seconds [
 
 { #category : 'private' }
 TCWait >> isRunning: aContainer before: aDeadline [
-	"Docker has the time that is left, and at least a second, to say how the container is. When it does not say it, nothing tells that the container stopped."
+	"Docker has the time that is left, and at least five seconds, to say how the container is: a busy Docker is slow at the end of a container. When it does not say it, nothing tells that the container stopped."
 
-	^ [ aContainer isRunning ] valueWithin: (aDeadline secondsLeft max: 1) seconds onTimeout: [ true ]
+	^ [ aContainer isRunning ] valueWithin: (aDeadline secondsLeft max: 5) seconds onTimeout: [ true ]
 ]
 
 { #category : 'private' }

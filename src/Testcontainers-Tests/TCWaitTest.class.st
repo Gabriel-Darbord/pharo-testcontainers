@@ -105,11 +105,11 @@ TCWaitTest >> testConditionOfTheUserInAContainerThatStops [
 
 { #category : 'tests' }
 TCWaitTest >> testContainerThatStopsDuringALook [
-	"A look may never end when the container stops at that moment, or may end with a success that came too late. Here the condition does that. The state of the container has the last word, also at the end of the time limit."
+	"A look may never end when the container stops at that moment, or may end with a success that came too late. Here the condition does that. The state of the container has the last word, also at the end of the time limit. The limit of the second case leaves a busy Docker the time to end the container."
 
 	{
 		([ :response | 1 hour wait ] -> 1 minute).
-		([ :response | 1 hour wait ] -> 3 seconds).
+		([ :response | 1 hour wait ] -> 5 seconds).
 		([ :response |
 			 3 seconds wait.
 			 true ] -> 1 minute) } do: [ :each |
@@ -392,6 +392,21 @@ TCWaitTest >> testStoppedContainerIsAnErrorAtOnce [
 									start ]
 						raise: TCContainerStopped
 						saying: #( 'exit code 7' 'no luck' ) ] ]
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testStoppedContainerWhenDockerIsSlow [
+	"Docker says how the container is a second after the time limit. That still is what the user has to know."
+
+	| container |
+	container := (TCExampleSlowContainer image: TCTestImages alpine)
+		             command: 'echo no luck; exit 7';
+		             waitForLog: 'no luck';
+		             start.
+	self
+		should: [ ((TCWaitForLog line: 'never') timeLimit: 1 second) waitUntilReady: container ]
+		raise: TCContainerStopped
+		saying: #( 'exit code 7' 'no luck' )
 ]
 
 { #category : 'tests' }

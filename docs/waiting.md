@@ -48,8 +48,8 @@ whole body, in memory. A text that does not fit its encoding is read as Latin-1.
 A container that stops while the library waits is a `TCContainerStopped` at once,
 not at the end of the time limit. A look that goes on although the container stopped is
 ended. The state of the container has the last word: when it stopped during a look, it is
-not ready, whatever this look saw. A container that is not ready in time is a
-`TCWaitTimedOut`. Both show the last lines of the log, and the second one also says
+not ready, whatever this look saw. At the end of the time limit, Docker has five seconds to
+tell this state. A container that is not ready in time is a `TCWaitTimedOut`. Both show the last lines of the log, and the second one also says
 what the last look saw that had the time to end. The container is then removed.
 
 The log is the exception. A container may write the line that is waited for and then end,

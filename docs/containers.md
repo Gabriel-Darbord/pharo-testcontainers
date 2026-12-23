@@ -125,7 +125,7 @@ All errors are subclasses of `TCError`. Their message says what to do.
 | `TCDockerNotAnswering` | Something listens there and does not answer as Docker in time. |
 | `TCImageNotFound` | Docker neither has the image nor can download it. |
 | `TCContainerStopped` | The container stopped while the library waited for it. |
-| `TCWaitTimedOut` | The container runs, but was not ready within the time limit. |
+| `TCWaitTimedOut` | The container was not ready within the time limit, and Docker does not say that it stopped. |
 | `TCContainerNotStarted` | You asked for something that only a started container has. |
 | `TCReaperNotStarted` | Ryuk could not start: see [Cleaning up](cleaning-up.md). |
 | `TCDockerError` | Docker refused a request, for the reason in the message. |

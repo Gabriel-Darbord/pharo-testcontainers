@@ -1,5 +1,5 @@
 "
-I am signaled when a container runs and is still not ready at the end of the time limit.
+I am signaled when a container is not ready at the end of the time limit, and Docker does not say that it stopped.
 
 	[ (TCContainer image: 'alpine:3.25.1')
 		command: #( 'sleep' '60' );
@@ -19,5 +19,5 @@ Class {
 { #category : 'signaling' }
 TCWaitTimedOut class >> signalFor: aContainer waitingFor: aWait after: aDuration [
 
-	^ self signalFor: aContainer waitingFor: aWait what: ' runs, but was not ready within ' , aDuration humanReadablePrintString
+	^ self signalFor: aContainer waitingFor: aWait what: ' was not ready within ' , aDuration humanReadablePrintString
 ]
