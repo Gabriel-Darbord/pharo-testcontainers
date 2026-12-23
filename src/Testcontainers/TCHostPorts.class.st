@@ -33,12 +33,13 @@ TCHostPorts >> anyRangeOf: aNumber [
 ]
 
 { #category : 'private' }
-TCHostPorts >> can: aSocket have: aPort at: anAddress [
-	"Nobody can connect to the socket meanwhile, because it does not listen."
+TCHostPorts >> can: aSocket have: aPort [
+	"Pharo lets a socket reuse an address. Without that, the system refuses a port on all addresses when a program has it on one of them. Nobody can connect to the socket meanwhile, because it does not listen."
 
+	aSocket setOption: 'SO_REUSEADDR' value: 0.
 	^ [
 		  [
-			  aSocket bindTo: anAddress port: aPort.
+			  aSocket bindTo: #[ 0 0 0 0 ] port: aPort.
 			  true ]
 			  on: SocketError
 			  do: [ false ] ] ensure: [ aSocket destroy ]
@@ -64,11 +65,6 @@ TCHostPorts >> initialize [
 
 { #category : 'testing' }
 TCHostPorts >> isFree: ports [
-	"A program can have a port on all addresses or on the one for this machine alone, and the system refuses only the same again."
 
-	^ ports allSatisfy: [ :port |
-			  {
-				  #[ 0 0 0 0 ].
-				  #[ 127 0 0 1 ] } allSatisfy: [ :address |
-				  (self can: Socket newTCP have: port at: address) and: [ self can: Socket newUDP have: port at: address ] ] ]
+	^ ports allSatisfy: [ :each | (self can: Socket newTCP have: each) and: [ self can: Socket newUDP have: each ] ]
 ]

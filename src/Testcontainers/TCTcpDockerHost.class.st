@@ -25,9 +25,10 @@ TCTcpDockerHost >> containerHost [
 
 { #category : 'testing' }
 TCTcpDockerHost >> isComplete [
+	"Pharo 13 signals a DomainError for a port that is too large."
 
 	^ [ (url includesSubstring: '://') and: [ self containerHost isNotNil ] ]
-		  on: ZnPortNotANumber
+		  on: ZnPortNotANumber , DomainError
 		  do: [ false ]
 ]
 

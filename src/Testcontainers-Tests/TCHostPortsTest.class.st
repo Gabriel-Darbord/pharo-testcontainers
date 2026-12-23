@@ -59,7 +59,7 @@ TCHostPortsTest >> testRangeWithAPortOfAnotherProgramIsNotTaken [
 TCHostPortsTest >> testUDPPortOfAnotherProgramIsNotFree [
 
 	| socket port |
-	port := (TCHostPorts new freeRangeFor: 1) first.
+	port := (TCHostPorts new freeRangeFor: 1) last.
 	socket := Socket newUDP.
 	[
 		socket bindTo: #[ 127 0 0 1 ] port: port.
