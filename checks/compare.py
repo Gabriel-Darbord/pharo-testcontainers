@@ -48,7 +48,7 @@ EXPLAINED_SCENARIOS = {
     "wait for a port that opens late": (
         went_well({"exitCode": 0, "output": "open\n"}),
         went_well({"exitCode": 1, "output": ""}),
-        "Docker accepts connections on the port of the host before the service listens. Python takes the first connection for the service, so the test starts too early; Pharo looks whether the connection stays open",
+        "Docker accepts connections on the port of the host before the service listens. Python takes the first connection for the service, so the test starts too early; Pharo also asks the container what listens in it",
     ),
     "wait for the same line twice": (
         went_well({"output": "ready\nready\n", "errors": ""}),

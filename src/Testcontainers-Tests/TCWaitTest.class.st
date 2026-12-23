@@ -252,6 +252,30 @@ TCWaitTest >> testPortWithoutListener [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testPortWithoutListenerWhenDockerIsSlow [
+	"In the second container, a service listens where only the container itself can reach it. Some images do that while they prepare a database."
+
+	#( 'sleep 600' 'nc -lk -s 127.0.0.1 -p 80 -e cat' ) do: [ :command |
+			self
+				should: [
+						(self alpine: command)
+							waitFor: ((TCExampleWaitForPort on: 80) timeLimit: 2 seconds);
+							start ]
+				raise: TCWaitTimedOut
+				saying: #( 'port 80' 'nothing in the container listens' ) ]
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testPortWrittenWithItsProtocol [
+
+	| container |
+	container := (self alpine: 'nc -lk -p 80 -e cat')
+		             waitFor: (TCWaitForPort on: '80/tcp');
+		             start.
+	self assert: (container portFor: 80) isInteger
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testStoppedContainerIsAnErrorAtOnce [
 	"For each way of waiting. The time limit is of one minute."
 

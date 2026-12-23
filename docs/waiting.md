@@ -6,7 +6,7 @@ the container is ready.
 
 | Condition | Ready when |
 | --- | --- |
-| `TCWaitForPort on: 5432` | the port accepts a connection and keeps it open |
+| `TCWaitForPort on: 5432` | something in the container listens on this port, and connections reach it |
 | `TCWaitForLog line: 'ready'` | a line of the log holds this text |
 | `TCWaitForLog regex: 'started in \d+ ms'` | a line of the log matches this expression |
 | `(TCWaitForLog line: 'ready') times: 2` | that many lines do |
@@ -55,7 +55,11 @@ all the same.
 
 Docker itself listens on the port of the host as soon as the container is started.
 It accepts a connection before the service in the container listens, and then closes
-it. So `TCWaitForPort` looks whether the connection stays open for a short moment.
+it, on a busy machine not at once. So `TCWaitForPort` looks whether the connection
+stays open for a short moment, and then asks the container what listens in it: it reads
+`/proc/net/tcp` there with `cat`. A service that listens only on `127.0.0.1` inside the
+container does not count, because Docker does not reach it. When the image has no `cat`,
+the connection has to stay open for a whole second.
 
 Some services accept connections before they can work with them. For those, add a
 condition that asks the service itself, as the ready-made
