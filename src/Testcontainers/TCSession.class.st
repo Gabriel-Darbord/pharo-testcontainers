@@ -49,12 +49,11 @@ TCSession class >> initialize [
 
 { #category : 'reporting' }
 TCSession class >> report: aString [
-	"Tell whoever watches the image what happens, when nothing went wrong that a test should know."
+	"Tell whoever watches the image what happens, when nothing went wrong that a test should know. The end of the line is in the text: no message for it is understood, and not deprecated, by each Transcript from Pharo 13 to 15."
 
-	Transcript
-		show: 'Testcontainers ';
-		show: aString;
-		cr
+	Transcript show: ('Testcontainers {1}{2}' format: {
+				 aString.
+				 OSPlatform current lineEnding })
 ]
 
 { #category : 'system startup' }
