@@ -13,7 +13,8 @@ Class {
 		'port',
 		'path',
 		'condition',
-		'needsBody'
+		'needsBody',
+		'patience'
 	],
 	#category : 'Testcontainers-Waiting',
 	#package : 'Testcontainers',
@@ -53,7 +54,7 @@ TCWaitForHttp >> description [
 
 { #category : 'private' }
 TCWaitForHttp >> getFrom: aHost port: aPort within: seconds [
-	"A redirection is an answer as any other."
+	"A redirection is an answer as any other. The seconds are for the connection and for each time the service is silent, not for the whole answer."
 
 	| client |
 	client := ZnClient new.
@@ -84,7 +85,10 @@ TCWaitForHttp >> isMetBy: aContainer within: seconds [
 
 	| hostPort response |
 	hostPort := aContainer portFor: port ifAbsent: [ ^ false ].
-	response := [ self getFrom: aContainer host port: hostPort within: seconds ]
+	response := [
+		            [ self getFrom: aContainer host port: hostPort within: (seconds min: patience) ]
+			            on: ConnectionTimedOut
+			            do: [ ^ self wasSilent ] ]
 		            on: Error
 		            do: [ :error | ^ self notYet: 'there was no whole HTTP answer, but ' , error class name ].
 	^ (condition value: response) or: [ self notYet: 'the answer had the status ' , response code asString ]
@@ -139,4 +143,20 @@ TCWaitForHttp >> textOf: bytes encodedIn: aName [
 	^ [ bytes decodeWith: (aName ifNil: [ 'utf-8' ]) ]
 		  on: Error
 		  do: [ bytes decodeWith: 'iso-8859-1' ]
+]
+
+{ #category : 'operations' }
+TCWaitForHttp >> waitUntilReady: aContainer [
+	"A request can get lost while the service starts. So the first one waits a few seconds only, and each one that got no answer gives the next one more time."
+
+	patience := 5.
+	^ super waitUntilReady: aContainer
+]
+
+{ #category : 'private' }
+TCWaitForHttp >> wasSilent [
+
+	self notYet: (String streamContents: [ :stream | stream << 'the service was silent for ' << patience asString << ' seconds' ]).
+	patience := patience * 2.
+	^ false
 ]

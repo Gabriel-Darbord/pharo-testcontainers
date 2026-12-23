@@ -254,6 +254,21 @@ TCWaitTest >> testHttpAnswerThatIsNoText [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testHttpServiceThatNeverAnswersItsFirstRequest [
+	"One lost request does not cost the whole time limit. The next answers need seven seconds, which is more than the first request got."
+
+	self shouldEndEarly: [
+			(self alpine: #( 'nc' '-lk' '-p' '80' '-e' '/answer' ))
+				copy:
+					'#!/bin/sh<l>while read -r line && [ ${#line} -gt 1 ]; do :; done<l>echo >> /count<l>[ $(cat /count | wc -l) = 1 ] && sleep 600<l>sleep 7<l>printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n"<l>'
+						expandMacros
+				to: '/answer'
+				mode: 8r755;
+				waitForHttp: '/' onPort: 80;
+				start ]
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testHttpWithAnotherStatus [
 
 	self
@@ -443,14 +458,15 @@ TCWaitTest >> testTheTimeLimitOfAConditionWins [
 
 { #category : 'tests' }
 TCWaitTest >> testTimeLimitWhenDockerIsSlow [
-	"Docker needs two seconds to say how the container is. The log is there at once, so it is what counts."
+	"Docker needs longer than the time limit to say how the container is. The log is there at once, so it is what counts."
 
 	| container |
 	container := (TCExampleSlowContainer image: TCTestImages alpine)
 		             command: 'echo ready; sleep 600';
 		             waitForLog: 'ready';
 		             start.
-	((TCWaitForLog line: 'ready') timeLimit: 1 second) waitUntilReady: container.
+	container delay: 20 seconds.
+	((TCWaitForLog line: 'ready') timeLimit: 10 seconds) waitUntilReady: container.
 	self shouldEndEarly: [
 		self should: [ ((TCWaitForLog line: 'never') timeLimit: 1 second) waitUntilReady: container ] raise: TCWaitTimedOut ]
 ]

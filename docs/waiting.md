@@ -40,6 +40,10 @@ count.
 The limit is for the whole wait. A command or an HTTP answer that has begun is ended when
 the time is over, even when it goes on writing.
 
+An HTTP request can get lost while the service starts. So when nothing comes for five seconds,
+the library asks again, and then waits twice as long each time. An answer that comes slowly
+is not ended by this.
+
 A wait for an HTTP status does not read the body of the answer. A `condition:` receives the
 whole body, in memory. A text that does not fit its encoding is read as Latin-1. An answer
 that cannot be read to its end, for example because the service closed the connection in the
