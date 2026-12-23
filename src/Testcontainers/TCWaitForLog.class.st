@@ -37,6 +37,12 @@ TCWaitForLog class >> regex: aString [
 		  yourself
 ]
 
+{ #category : 'testing' }
+TCWaitForLog >> canBeMetWhenStopped [
+
+	^ true
+]
+
 { #category : 'accessing' }
 TCWaitForLog >> description [
 

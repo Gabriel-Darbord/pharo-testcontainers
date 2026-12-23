@@ -23,6 +23,14 @@ TCTcpDockerHost >> containerHost [
 	^ url asZnUrl host
 ]
 
+{ #category : 'testing' }
+TCTcpDockerHost >> isComplete [
+
+	^ [ (url includesSubstring: '://') and: [ self containerHost isNotNil ] ]
+		  on: ZnPortNotANumber
+		  do: [ false ]
+]
+
 { #category : 'private' }
 TCTcpDockerHost >> newConnectingSocket [
 

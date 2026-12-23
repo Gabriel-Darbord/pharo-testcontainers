@@ -11,6 +11,8 @@ The library looks for Docker as the `docker` command does, and takes the first o
 
 A configuration file that is empty, or that is no JSON, names no context, as for the `docker`
 command.
+A context that names no host stands for the default socket. One without an endpoint
+for Docker is a `TCDockerNotFound`, and so is an address that is not complete.
 
 It connects to addresses that start with `unix://` or `tcp://`.
 

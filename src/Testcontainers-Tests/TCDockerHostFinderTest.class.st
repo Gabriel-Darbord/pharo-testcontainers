@@ -22,12 +22,19 @@ TCDockerHostFinderTest >> configuration: aString [
 { #category : 'helpers' }
 TCDockerHostFinderTest >> context: aName at: aUrl [
 
+	self context: aName with: { ('Endpoints' -> { ('docker' -> { ('Host' -> aUrl) } asDictionary) } asDictionary) } asDictionary
+]
+
+{ #category : 'helpers' }
+TCDockerHostFinderTest >> context: aName with: aDictionary [
+
 	| meta |
 	meta := (directory / 'contexts' / 'meta' / aName hash asString) ensureCreateDirectory / 'meta.json'.
+	meta ensureDelete.
 	meta writeStreamDo: [ :stream |
-			stream nextPutAll: (STONJSON toString: {
-						 ('Name' -> aName).
-						 ('Endpoints' -> { ('docker' -> { ('Host' -> aUrl) } asDictionary) } asDictionary) } asDictionary) ]
+			stream nextPutAll: (STONJSON toString: (aDictionary copy
+						  at: 'Name' put: aName;
+						  yourself)) ]
 ]
 
 { #category : 'helpers' }
@@ -56,6 +63,18 @@ TCDockerHostFinderTest >> testAddressThatCannotBeUsed [
 	self should: [ finder find ] raise: TCDockerNotFound withExceptionDo: [ :error |
 			self assert: (error messageText includesSubstring: 'ssh://me@example.org').
 			self assert: (error messageText includesSubstring: 'tcp://') ]
+]
+
+{ #category : 'tests' }
+TCDockerHostFinderTest >> testAddressWithoutAHostOrAPort [
+	"An address that nobody can connect to is a Docker that is not found, so the settings can skip the tests."
+
+	#( 'tcp' 'tcp://' 'tcp://:2375' 'tcp://localhost:abc' 'tcp://localhost:99999' 'localhost' ) do: [ :each |
+			self
+				should: [ TCDockerHost url: each origin: 'an example' ]
+				raise: TCDockerNotFound
+				whoseDescriptionIncludes: each
+				description: each ]
 ]
 
 { #category : 'tests' }
@@ -104,6 +123,30 @@ TCDockerHostFinderTest >> testContextThatDoesNotExist [
 		should: [ finder find ]
 		raise: TCDockerNotFound
 		withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'gone') ]
+]
+
+{ #category : 'tests' }
+TCDockerHostFinderTest >> testContextWithoutAHost [
+	"The docker command then uses its default socket."
+
+	self currentContext: 'mine'.
+	#( '{}' '{"Host":null}' '{"Host":""}' ) do: [ :each |
+			self context: 'mine' with: { ('Endpoints' -> { ('docker' -> (STONJSON fromString: each)) } asDictionary) } asDictionary.
+			self assert: finder find url equals: 'unix:///var/run/docker.sock'.
+			self assert: (finder find origin includesSubstring: 'mine') ]
+]
+
+{ #category : 'tests' }
+TCDockerHostFinderTest >> testContextWithoutAnEndpointForDocker [
+	"The docker command refuses each of these."
+
+	self currentContext: 'mine'.
+	#( '{}' '{"Endpoints":null}' '{"Endpoints":{}}' '{"Endpoints":[]}' '{"Endpoints":{"docker":3}}' '{"Endpoints":{"docker":{"Host":5}}}' )
+		do: [ :each |
+				self context: 'mine' with: (STONJSON fromString: each).
+				self should: [ finder find ] raise: TCDockerNotFound withExceptionDo: [ :error |
+						self assert: (error messageText includesSubstring: 'mine').
+						self assert: (error messageText includesSubstring: 'docker context') ] ]
 ]
 
 { #category : 'tests' }

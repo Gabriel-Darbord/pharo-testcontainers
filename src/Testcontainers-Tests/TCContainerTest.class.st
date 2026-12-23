@@ -140,6 +140,21 @@ TCContainerTest >> testLabels [
 ]
 
 { #category : 'tests - describing' }
+TCContainerTest >> testLabelsInAnotherSpellingAreKept [
+
+	| container found |
+	container := (TCContainer image: TCTestImages alpine)
+		             command: 'sleep 600';
+		             customize: [ :request | request at: 'labels' put: { ('com.example.one' -> '1') } asDictionary ];
+		             customize: [ :request | request at: 'Labels' put: { ('com.example.two' -> '2') } asDictionary ];
+		             start.
+	found := (container details at: 'Config') at: 'Labels'.
+	self assert: (found at: 'com.example.one') equals: '1'.
+	self assert: (found at: 'com.example.two') equals: '2'.
+	self assert: (found includesKey: 'org.testcontainers.session-id')
+]
+
+{ #category : 'tests - describing' }
 TCContainerTest >> testLabelsOfCustomizations [
 
 	| container labels |
@@ -235,6 +250,26 @@ TCContainerTest >> testPortsAreChosenByDocker [
 	self deny: (first portFor: 80) equals: (second portFor: 80).
 	self denyEmpty: (self urlOf: first) retrieveContents.
 	self denyEmpty: (self urlOf: second) retrieveContents
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testReservedLabelInAnotherSpelling [
+	"Docker reads the names of its fields in capital or small letters, and the long s as an s. A label Ryuk obeys must not come in that way."
+
+	{
+		'Labels'.
+		'labels'.
+		'LABELS'.
+		#labels.
+		('label' , (String with: (Character value: 16r17F))) } do: [ :each |
+			self
+				should: [
+						(TCContainer image: TCTestImages alpine)
+							command: 'sleep 600';
+							customize: [ :request | request at: each put: { ('org.testcontainers.ryuk' -> 'true') } asDictionary ];
+							start ]
+				raise: TCError
+				withExceptionDo: [ :error | self assert: (error messageText includesSubstring: 'reserved') ] ]
 ]
 
 { #category : 'tests - describing' }

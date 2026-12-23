@@ -35,9 +35,13 @@ TCContainerResourceTest >> sharedContainer [
 
 { #category : 'tests' }
 TCContainerResourceTest >> testAssertionThatFailsWhileTheContainerIsPrepared [
-	"It is no Error for SUnit. Each test that asks for the container fails with it."
+	"It is no Error for SUnit. Each test that asks for the container fails with it, and shows the log of the container, which is gone by then."
 
-	self assert: (self runWith: TCExampleFailingResource) failureCount equals: 3
+	| message |
+	self assert: (self runWith: TCExampleFailingResource) failureCount equals: 3.
+	message := [ self messageOf: (TCExampleSharedTest selector: #passes) ] ensure: [ TCExampleFailingResource reset ].
+	self assert: (message includesSubstring: 'the container is prepared').
+	self assert: (message lines count: [ :each | each = 'from the shared container' ]) equals: 1
 ]
 
 { #category : 'tests' }

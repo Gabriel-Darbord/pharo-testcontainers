@@ -44,12 +44,13 @@ the time is over, even when it goes on writing.
 
 A container that stops while the library waits is a `TCContainerStopped` at once,
 not at the end of the time limit. A look that goes on although the container stopped is
-ended some seconds later. A container that is not ready in time is a
+ended. The state of the container has the last word: when it stopped during a look, it is
+not ready, whatever this look saw. A container that is not ready in time is a
 `TCWaitTimedOut`. Both show the last lines of the log, and the second one also says
 what the last look saw that had the time to end. The container is then removed.
 
-A container may write the line that is waited for and then end. The condition is met
-all the same.
+The log is the exception. A container may write the line that is waited for and then end,
+because its work is done. The condition is met all the same.
 
 ## Why a port needs more than a connection
 
@@ -69,7 +70,8 @@ condition that asks the service itself, as the ready-made
 
 Make a subclass of `TCWait` with two methods. The library repeats the look, watches
 the time and the container, and builds the message of an error. It also ends a look that
-takes too long, so most conditions do not need the number of seconds.
+takes too long, so most conditions do not need the number of seconds. A condition that a
+container can meet although it ended also answers true to `canBeMetWhenStopped`.
 
 ```smalltalk
 TCWait << #WaitForFile

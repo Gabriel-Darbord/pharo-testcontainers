@@ -27,6 +27,23 @@ Class {
 	#tag : 'SUnit'
 }
 
+{ #category : 'reporting' }
+TCTestService class >> addLogsOf: containers to: anException [
+	"Give the end of the logs to whoever reads the failure. An error about a container that is not ready already shows its log."
+
+	| logs |
+	logs := containers
+		        reject: [ :each | self doesMessageOf: anException showLogOf: each ]
+		        thenCollect: [ :each | self endOfLogOf: each ].
+	logs ifEmpty: [ ^ self ].
+	anException messageText: (String streamContents: [ :stream |
+				 stream << anException messageText.
+				 logs do: [ :each |
+						 stream
+							 lf;
+							 << each ] ])
+]
+
 { #category : 'accessing' }
 TCTestService class >> current [
 	"The one of the test that runs, or nil outside of a test."
@@ -34,6 +51,20 @@ TCTestService class >> current [
 	| execution |
 	execution := CurrentExecutionEnvironment value.
 	^ execution isTest ifTrue: [ execution findService: self ifAbsent: [ nil ] ]
+]
+
+{ #category : 'private' }
+TCTestService class >> doesMessageOf: anException showLogOf: aContainer [
+
+	^ (anException isKindOf: TCContainerNotReady) and: [ anException container == aContainer ]
+]
+
+{ #category : 'private' }
+TCTestService class >> endOfLogOf: aContainer [
+
+	^ [ aContainer endOfLog ]
+		  on: TCError
+		  do: [ :error | 'The log cannot be read. ' , error messageText ]
 ]
 
 { #category : 'controlling' }
@@ -73,37 +104,12 @@ TCTestService >> cleanUpAfterTest [
 				do: [ :error | TCSession report: 'could not remove a container: ' , error messageText ] ]
 ]
 
-{ #category : 'private' }
-TCTestService >> doesMessageOf: anException showLogOf: aContainer [
-
-	^ (anException isKindOf: TCContainerNotReady) and: [ anException container == aContainer ]
-]
-
-{ #category : 'private' }
-TCTestService >> endOfLogOf: aContainer [
-
-	^ [ aContainer endOfLog ]
-		  on: TCError
-		  do: [ :error | 'The log cannot be read. ' , error messageText ]
-]
-
 { #category : 'controlling' }
 TCTestService >> handleException: anException [
-	"Give the end of the logs to whoever reads the failure. A skipped test or a warning is no failure. The time limit of the test does not count here: SUnit repeats its signal as long as the test runs, and would end the reading of the logs."
+	"A skipped test or a warning is no failure. The time limit of the test does not count here: SUnit repeats its signal as long as the test runs, and would end the reading of the logs."
 
-	| logs |
 	(TestResult failure , TestResult error handles: anException) ifFalse: [ ^ self ].
-	logs := self withoutTimeLimitDo: [
-			        self startedContainers
-				        reject: [ :each | self doesMessageOf: anException showLogOf: each ]
-				        thenCollect: [ :each | self endOfLogOf: each ] ].
-	logs ifEmpty: [ ^ self ].
-	anException messageText: (String streamContents: [ :stream |
-				 stream << anException messageText.
-				 logs do: [ :each |
-						 stream
-							 lf;
-							 << each ] ])
+	self withoutTimeLimitDo: [ self class addLogsOf: self startedContainers to: anException ]
 ]
 
 { #category : 'initialization' }

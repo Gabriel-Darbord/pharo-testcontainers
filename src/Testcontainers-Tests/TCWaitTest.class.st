@@ -79,17 +79,24 @@ TCWaitTest >> testCommandThatNeverSucceeds [
 
 { #category : 'tests' }
 TCWaitTest >> testContainerThatStopsDuringALook [
-	"A look may never end when the container stops at that moment. Here the condition is what does not end."
+	"A look may never end when the container stops at that moment, or may end with a success that came too late. Here the condition does that. The state of the container has the last word, also at the end of the time limit."
 
-	self shouldEndEarly: [
-			self
-				should: [
-						(TCContainer image: TCTestImages nginx)
-							command: 'nginx; sleep 2; echo no luck; exit 7';
-							waitFor: ((TCWaitForHttp path: '/' port: 80) condition: [ :response | 1 hour wait ]);
-							start ]
-				raise: TCContainerStopped
-				saying: #( 'exit code 7' 'no luck' ) ]
+	{
+		([ :response | 1 hour wait ] -> 1 minute).
+		([ :response | 1 hour wait ] -> 3 seconds).
+		([ :response |
+			 3 seconds wait.
+			 true ] -> 1 minute) } do: [ :each |
+			self shouldEndEarly: [
+					self
+						should: [
+								(TCContainer image: TCTestImages nginx)
+									command: 'nginx; sleep 1; echo no luck; exit 7';
+									timeLimit: each value;
+									waitFor: ((TCWaitForHttp path: '/' port: 80) condition: each key);
+									start ]
+						raise: TCContainerStopped
+						saying: #( 'exit code 7' 'no luck' ) ] ]
 ]
 
 { #category : 'tests' }
@@ -304,4 +311,18 @@ TCWaitTest >> testTheTimeLimitOfAConditionWins [
 							waitFor: ((TCWaitForLog line: 'ready') timeLimit: 500 milliSeconds);
 							start ]
 				raise: TCWaitTimedOut ]
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testTimeLimitWhenDockerIsSlow [
+	"Docker needs two seconds to say how the container is. The log is there at once, so it is what counts."
+
+	| container |
+	container := (TCExampleSlowContainer image: TCTestImages alpine)
+		             command: 'echo ready; sleep 600';
+		             waitForLog: 'ready';
+		             start.
+	((TCWaitForLog line: 'ready') timeLimit: 1 second) waitUntilReady: container.
+	self shouldEndEarly: [
+		self should: [ ((TCWaitForLog line: 'never') timeLimit: 1 second) waitUntilReady: container ] raise: TCWaitTimedOut ]
 ]

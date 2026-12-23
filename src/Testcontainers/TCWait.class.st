@@ -19,6 +19,13 @@ Class {
 	#tag : 'Waiting'
 }
 
+{ #category : 'testing' }
+TCWait >> canBeMetWhenStopped [
+	"Whether a container that ended can still be ready for me, because it did what it had to do. A port, an answer or a command needs one that runs."
+
+	^ false
+]
+
 { #category : 'accessing' }
 TCWait >> description [
 	"What is waited for, to end a sentence that starts with: it waited for."
@@ -42,6 +49,13 @@ TCWait >> isMetBy: aContainer within: seconds [
 	"Look at the container once, and answer whether the condition is met. I am ended when the time limit is over. The number of seconds is for what has a time limit of its own, such as a connection."
 
 	^ self subclassResponsibility
+]
+
+{ #category : 'private' }
+TCWait >> isRunning: aContainer before: aDeadline [
+	"Docker has the time that is left, and at least a second, to say how the container is. When it does not say it, nothing tells that the container stopped."
+
+	^ [ aContainer isRunning ] valueWithin: (aDeadline secondsLeft max: 1) seconds onTimeout: [ true ]
 ]
 
 { #category : 'private' }
@@ -83,17 +97,19 @@ TCWait >> timeLimit: aDuration [
 
 { #category : 'operations' }
 TCWait >> waitUntilReady: aContainer [
-	"A container may do what is waited for and end at once. So its state is read before the look at the condition: when it had ended by then, no later look can say more."
+	"The state of the container is read after the look, because it can stop meanwhile. What it wrote before it stopped still counts, so a wait for the log then looks once more."
 
-	| limit deadline |
+	| limit deadline isMet |
 	observation := nil.
 	limit := timeLimit ifNil: [ aContainer timeLimit ].
 	deadline := TCDeadline after: limit.
 	[
-		| wasRunning |
-		wasRunning := aContainer isRunning.
-		(self isMetBy: aContainer before: deadline) ifTrue: [ ^ self ].
-		wasRunning ifFalse: [ TCContainerStopped signalFor: aContainer waitingFor: self ].
+		isMet := self isMetBy: aContainer before: deadline.
+		(isMet and: [ self canBeMetWhenStopped ]) ifTrue: [ ^ self ].
+		(self isRunning: aContainer before: deadline) ifFalse: [
+				(self canBeMetWhenStopped and: [ self isMetBy: aContainer before: deadline ]) ifTrue: [ ^ self ].
+				TCContainerStopped signalFor: aContainer waitingFor: self ].
+		isMet ifTrue: [ ^ self ].
 		deadline isOver ifTrue: [ TCWaitTimedOut signalFor: aContainer waitingFor: self after: limit ].
 		100 milliSeconds wait ] repeat
 ]
@@ -111,14 +127,14 @@ TCWait >> waitUntilStopped: aContainer [
 
 { #category : 'private' }
 TCWait >> whileNotStopped: aContainer do: aBlock [
-	"Evaluate aBlock, which looks at the container. A look may never end when the container stops at that moment: Docker then can leave the start of a command without an end. So another process asks for the state of the container, and ends the look some seconds after the container stopped. That is time enough to read a log."
+	"Evaluate aBlock, which looks at the container. A look may never end when the container stops at that moment: Docker then can leave the start of a command without an end. So another process asks for the state of the container, and ends the look when the container stopped. The log can still be read then, and gets some seconds."
 
 	| process stopped watcher |
 	process := Processor activeProcess.
 	stopped := TimedOut new.
 	watcher := [
 		           self waitUntilStopped: aContainer.
-		           5 seconds wait.
+		           self canBeMetWhenStopped ifTrue: [ 5 seconds wait ].
 		           process signalException: stopped ] fork.
 	^ [
 		  aBlock

@@ -183,9 +183,9 @@ TCContainer >> description [
 	command ifNotNil: [ request at: 'Cmd' put: command ].
 	entrypoint ifNotNil: [ request at: 'Entrypoint' put: entrypoint ].
 	customizations do: [ :each | each value: request ].
-	customized := request at: 'Labels' ifAbsent: [ Dictionary new ].
+	customized := self takeLabelsFrom: request.
 	customized keysDo: [ :each | self refuseReservedLabel: each ].
-	request at: 'Labels' put: (customized copy
+	request at: 'Labels' put: (customized
 			 addAll: labels;
 			 addAll: session labels;
 			 yourself).
@@ -260,20 +260,18 @@ TCContainer >> host [
 
 { #category : 'private' }
 TCContainer >> hostDescription [
+	"Docker chooses the ports of the host among some that no other program has."
 
-	| description |
+	| range description |
+	range := TCHostPorts new freeRangeFor: exposedPorts size.
 	description := {
-		               ('PortBindings' -> (self portsWith: [ { { ('HostPort' -> self hostPortRange) } asDictionary } ])).
+		               ('PortBindings' -> (self portsWith: [
+				                 { { ('HostPort' -> ('{1}-{2}' format: {
+						                   range first.
+						                   range last })) } asDictionary } ])).
 		               ('Mounts' -> mounts asArray) } asDictionary.
 	networks ifNotEmpty: [ description at: 'NetworkMode' put: networks keys first id ].
 	^ description
-]
-
-{ #category : 'private' }
-TCContainer >> hostPortRange [
-	"Docker chooses a free port among these. Without a range, it also takes those from 49152 on, which macOS and Windows give to their programs. A Docker in a virtual machine does not see that one of them is taken: then a program that has nothing to do with the container answers on its port."
-
-	^ '32768-49151'
 ]
 
 { #category : 'accessing' }
@@ -534,6 +532,19 @@ TCContainer >> stop [
 							session removeContainer: self.
 							self forget ].
 					networks keysDo: [ :each | each leftBy: self ] ] ]
+]
+
+{ #category : 'private' }
+TCContainer >> takeLabelsFrom: aRequest [
+	"Remove the labels from the request and answer them. Docker does not look at capital and small letters in the name of a field, and reads the long s as an s. So 'labels' and 'LABELS' are also the labels."
+
+	| found longS |
+	found := Dictionary new.
+	longS := String with: (Character value: 16r17F).
+	aRequest keys
+		select: [ :each | (each asLowercase copyReplaceAll: longS with: 's') = 'labels' ]
+		thenDo: [ :each | found addAll: ((aRequest removeKey: each) ifNil: [ Dictionary new ]) ].
+	^ found
 ]
 
 { #category : 'accessing' }

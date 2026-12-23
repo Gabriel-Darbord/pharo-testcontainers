@@ -55,11 +55,11 @@ TCContainerResource class >> makeAvailable [
 
 { #category : 'accessing' }
 TCContainerResource >> container [
-	"The running container. When it could not start, fail or skip the test that asks."
+	"The running container. When it could not start, fail or skip the test that asks. Each test signals a copy, because a failing test adds the logs of its own containers to the message."
 
 	failure ifNotNil: [
 			TCTestService skipIfAskedFor: failure.
-			failure signal ].
+			failure copy signal ].
 	^ container
 ]
 
@@ -92,10 +92,16 @@ TCContainerResource >> setUp [
 
 { #category : 'running' }
 TCContainerResource >> startContainer [
+	"When the preparation fails, the log is read before the container is removed."
 
 	| started |
 	started := self newContainer start.
-	[ self prepareContainer: started ] ifCurtailed: [ started stop ].
+	[
+		[ self prepareContainer: started ]
+			on: TestResult failure , TestResult error
+			do: [ :error |
+					TCTestService addLogsOf: { started } to: error.
+					error pass ] ] ifCurtailed: [ started stop ].
 	^ started
 ]
 

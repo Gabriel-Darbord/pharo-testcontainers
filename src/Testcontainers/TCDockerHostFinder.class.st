@@ -60,6 +60,12 @@ TCDockerHostFinder >> contextName [
 ]
 
 { #category : 'accessing' }
+TCDockerHostFinder >> defaultUrl [
+
+	^ 'unix:///var/run/docker.sock'
+]
+
+{ #category : 'accessing' }
 TCDockerHostFinder >> environment [
 
 	^ environment ifNil: [ OSEnvironment current ]
@@ -83,14 +89,24 @@ TCDockerHostFinder >> find [
 TCDockerHostFinder >> hostOfContext: aName [
 	"Docker keeps each context in a directory named after a hash. The name is also in the file, so no hash is needed to find it."
 
-	| contexts |
-	aName = 'default' ifTrue: [ ^ TCDockerHost url: 'unix:///var/run/docker.sock' origin: 'the default of Docker' ].
-	contexts := self contextFiles collect: [ :each | self readJson: each ].
-	^ contexts
+	aName = 'default' ifTrue: [ ^ TCDockerHost url: self defaultUrl origin: 'the default of Docker' ].
+	^ (self contextFiles collect: [ :each | self readJson: each ])
 		  detect: [ :each | (each at: 'Name' ifAbsent: [ nil ]) = aName ]
-		  ifFound: [ :context |
-		  TCDockerHost url: (((context at: 'Endpoints') at: 'docker') at: 'Host') origin: 'the Docker context ' , aName ]
+		  ifFound: [ :context | self hostOfContext: aName in: context ]
 		  ifNone: [ self signalNoContext: aName ]
+]
+
+{ #category : 'private' }
+TCDockerHostFinder >> hostOfContext: aName in: aDictionary [
+	"Like the docker command: a context whose endpoint names no host stands for the default socket, and one without an endpoint for Docker is an error."
+
+	| endpoints endpoint url |
+	endpoints := aDictionary at: 'Endpoints' ifAbsent: [ nil ].
+	endpoint := endpoints isDictionary ifTrue: [ endpoints at: 'docker' ifAbsent: [ nil ] ].
+	endpoint isDictionary ifFalse: [ ^ self signalNoEndpointInContext: aName ].
+	url := (endpoint at: 'Host' ifAbsent: [ nil ]) ifNil: [ '' ].
+	url isString ifFalse: [ ^ self signalNoEndpointInContext: aName ].
+	^ TCDockerHost url: (url ifEmpty: [ self defaultUrl ]) origin: 'the Docker context ' , aName
 ]
 
 { #category : 'private' }
@@ -125,6 +141,14 @@ TCDockerHostFinder >> signalNoContext: aName [
 				   stream << 'The current Docker context is ' << aName
 				   <<
 				   ', and there is no context with this name. `docker context ls` lists the contexts, and `docker context use` chooses one.' ])
+]
+
+{ #category : 'private' }
+TCDockerHostFinder >> signalNoEndpointInContext: aName [
+
+	^ TCDockerNotFound signal: (String streamContents: [ :stream |
+				   stream << 'The Docker context ' << aName
+				   << ' does not say where Docker listens. `docker context inspect` shows it, and `docker context use` chooses another one.' ])
 ]
 
 { #category : 'private' }

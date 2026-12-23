@@ -36,21 +36,24 @@ TCDockerHost class >> signalNoHostFor: aString origin: anotherString [
 	^ TCDockerNotFound signal: (String streamContents: [ :stream |
 				   stream << 'The address of Docker is ' << aString << ', from ' << anotherString
 				   <<
-				   ', and this library cannot connect to it. It connects to addresses that start with unix:// or tcp://. Set DOCKER_HOST to one of these.' ])
+				   ', and this library cannot connect to it. It connects to addresses such as unix:///var/run/docker.sock and tcp://192.168.1.10:2375. Set DOCKER_HOST to one like these.' ])
 ]
 
 { #category : 'instance creation' }
 TCDockerHost class >> url: aString origin: anotherString [
 
-	| hostClass scheme |
+	| hostClass scheme host |
 	scheme := aString copyUpTo: $:.
 	hostClass := self allSubclasses
 		             detect: [ :each | each schemes includes: scheme ]
-		             ifNone: [ self signalNoHostFor: aString origin: anotherString ].
-	^ hostClass new
-		  url: aString;
-		  origin: anotherString;
-		  yourself
+		             ifNone: [ ^ self signalNoHostFor: aString origin: anotherString ].
+	host := hostClass new
+		        url: aString;
+		        origin: anotherString;
+		        yourself.
+	^ host isComplete
+		  ifTrue: [ host ]
+		  ifFalse: [ self signalNoHostFor: aString origin: anotherString ]
 ]
 
 { #category : 'accessing' }
@@ -58,6 +61,13 @@ TCDockerHost >> containerHost [
 	"The address under which this image reaches the ports of containers."
 
 	^ self subclassResponsibility
+]
+
+{ #category : 'testing' }
+TCDockerHost >> isComplete [
+	"Whether my address says all that is needed to connect."
+
+	^ true
 ]
 
 { #category : 'private' }
