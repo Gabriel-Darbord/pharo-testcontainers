@@ -219,6 +219,31 @@ TCContainerTest >> testRunMuchOutput [
 	self assert: (self alpine start run: 'yes | head -n 1000000') output size equals: 2000000
 ]
 
+{ #category : 'tests - describing' }
+TCContainerTest >> testSecondCopyToAPathReplacesTheFirst [
+
+	| container |
+	container := self alpine
+		             copy: 'first' to: '/file';
+		             copy: 'second' to: '/file';
+		             start.
+	self assert: (container contentsOfFile: '/file') equals: 'second' asByteArray
+]
+
+{ #category : 'tests - describing' }
+TCContainerTest >> testSeveralPorts [
+
+	| container |
+	container := self alpine
+		             command: 'nc -lk -p 81 -e echo first & nc -lk -p 82 -e echo second';
+		             exposePort: 81;
+		             exposePort: 82;
+		             exposePort: '53/udp';
+		             start.
+	self deny: (container portFor: 81) equals: (container portFor: 82).
+	self assert: (container portFor: '53/udp') isInteger
+]
+
 { #category : 'tests - running' }
 TCContainerTest >> testStop [
 

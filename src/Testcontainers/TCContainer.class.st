@@ -108,12 +108,12 @@ TCContainer >> copy: contents to: aPath [
 
 { #category : 'describing' }
 TCContainer >> copy: contents to: aPath mode: anInteger [
+	"The mode is the one of chmod, as in 8r755 for a program. A second copy to the same path replaces the first."
 
-	files add: {
+	files at: aPath put: {
 			(contents isString
 				 ifTrue: [ contents utf8Encoded ]
 				 ifFalse: [ contents asByteArray ]).
-			aPath.
 			anInteger }
 ]
 
@@ -133,7 +133,7 @@ TCContainer >> copyFiles [
 	| archive |
 	files ifEmpty: [ ^ self ].
 	archive := TCArchive new.
-	files do: [ :each | archive add: each first at: each second mode: each third ].
+	files keysAndValuesDo: [ :path :each | archive add: each first at: path mode: each second ].
 	self client copyArchive: archive contents toContainer: self id
 ]
 
@@ -167,7 +167,7 @@ TCContainer >> description [
 		            ->
 		            (environment associations collect: [ :each |
 			             String streamContents: [ :stream | stream << each key << '=' << each value ] ])).
-		           ('ExposedPorts' -> (self portsWith: Dictionary new)).
+		           ('ExposedPorts' -> (self portsWith: [ Dictionary new ])).
 		           ('HostConfig' -> self hostDescription).
 		           ('NetworkingConfig' -> self networkingDescription) } asDictionary.
 	command ifNotNil: [ request at: 'Cmd' put: command ].
@@ -252,7 +252,7 @@ TCContainer >> hostDescription [
 
 	| description |
 	description := {
-		               ('PortBindings' -> (self portsWith: { { ('HostPort' -> '') } asDictionary })).
+		               ('PortBindings' -> (self portsWith: [ { { ('HostPort' -> '') } asDictionary } ])).
 		               ('Mounts' -> mounts asArray) } asDictionary.
 	networks ifNotEmpty: [ description at: 'NetworkMode' put: networks keys first id ].
 	^ description
@@ -289,7 +289,7 @@ TCContainer >> initialize [
 	environment := OrderedDictionary new.
 	exposedPorts := OrderedCollection new.
 	labels := OrderedDictionary new.
-	files := OrderedCollection new.
+	files := OrderedDictionary new.
 	mounts := OrderedCollection new.
 	networks := OrderedDictionary new.
 	waits := OrderedCollection new.
@@ -417,9 +417,10 @@ TCContainer >> ports [
 ]
 
 { #category : 'private' }
-TCContainer >> portsWith: aValue [
+TCContainer >> portsWith: aBlock [
+	"The writer of JSON refuses an object that is there twice, so each port gets a value of its own."
 
-	^ (exposedPorts collect: [ :each | each -> aValue ]) asDictionary
+	^ (exposedPorts collect: [ :each | each -> aBlock value ]) asDictionary
 ]
 
 { #category : 'printing' }
