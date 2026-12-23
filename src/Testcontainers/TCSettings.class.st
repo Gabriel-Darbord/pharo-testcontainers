@@ -35,7 +35,7 @@ TCSettings class >> on: anEnvironment [
 		  yourself
 ]
 
-{ #category : 'initialization' }
+{ #category : 'class initialization' }
 TCSettings class >> reset [
 	"Forget what was set from the image, so that the environment variables count again."
 

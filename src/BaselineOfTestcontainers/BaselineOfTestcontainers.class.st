@@ -9,6 +9,7 @@ I say how to load Testcontainers. It needs nothing that is not in Pharo.
 My groups:
 - default: the library.
 - Tests: the library and its tests. Most of them need Docker.
+- Checks: all of it, with what the scripts of the directory checks run.
 "
 Class {
 	#name : 'BaselineOfTestcontainers',
@@ -25,6 +26,8 @@ BaselineOfTestcontainers >> baseline: spec [
 			spec
 				package: 'Testcontainers';
 				package: 'Testcontainers-Tests' with: [ spec requires: 'Testcontainers' ];
+				package: 'Testcontainers-Checks' with: [ spec requires: 'Testcontainers' ];
 				group: 'default' with: #( 'Testcontainers' );
-				group: 'Tests' with: #( 'default' 'Testcontainers-Tests' ) ]
+				group: 'Tests' with: #( 'default' 'Testcontainers-Tests' );
+				group: 'Checks' with: #( 'Tests' 'Testcontainers-Checks' ) ]
 ]

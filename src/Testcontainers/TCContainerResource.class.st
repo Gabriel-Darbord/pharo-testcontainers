@@ -46,7 +46,7 @@ TCContainerResource class >> lastsWholeRun [
 	^ false
 ]
 
-{ #category : 'instance creation' }
+{ #category : 'private' }
 TCContainerResource class >> makeAvailable [
 	"A test that is run alone makes its resources available within its own time limit."
 

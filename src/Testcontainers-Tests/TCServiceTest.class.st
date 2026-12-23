@@ -109,7 +109,7 @@ TCServiceTest >> testPostgreSQL [
 		            copy: 'CREATE TABLE customer (name text); INSERT INTO customer VALUES (''Ada'');'
 		            to: '/docker-entrypoint-initdb.d/1.sql';
 		            start.
-	self assert: postgres url equals: 'postgresql://someone:a%2Fb%20c@127.0.0.1:' , postgres port asString , '/shop'.
+	self assert: postgres url equals: ('postgresql://someone:a%2Fb%20c@127.0.0.1:{1}/shop' format: { postgres port }).
 	result := postgres run: {
 			          'psql'.
 			          (postgres url copyReplaceAll: postgres port asString with: '5432').

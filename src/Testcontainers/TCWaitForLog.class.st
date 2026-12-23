@@ -64,7 +64,7 @@ TCWaitForLog >> isMetBy: aContainer within: seconds [
 
 	| count |
 	count := aContainer log lines count: condition.
-	^ count >= times or: [ self notYet: 'there were ' , count asString , ' such lines' ]
+	^ count >= times or: [ self notYet: ('there were {1} such lines' format: { count }) ]
 ]
 
 { #category : 'accessing' }

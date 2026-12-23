@@ -1,0 +1,143 @@
+"""End a test in each way it can end, and look at what is left in Docker.
+
+    python nothing_left.py [--times 10] VM IMAGE
+
+VM is the program of the virtual machine, and IMAGE an image that holds the group
+`Checks` of the baseline. The endings are the methods of TCEndingExample.
+
+Nothing is removed here. What the session created is looked up by its label, and the
+volume of its container by the name Docker gave to it, for at most a minute. The exit
+code is 1 when something is left, or when a container that was there before changed.
+"""
+
+import argparse
+import contextlib
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+
+LIMIT = 60
+# The image goes on after these, so that only the end of the test can have cleaned up.
+IN_ONE_IMAGE = ["passes", "fails", "signalsAnErrorInSetUp", "runsOutOfTime", "isTerminated"]
+# The image is gone after these.
+ONE_IMAGE_EACH = ["quits", "exitsWithoutQuitting", "isKilled"]
+
+
+def docker(*arguments):
+    done = subprocess.run(["docker", *arguments], capture_output=True, text=True, check=True)
+    return done.stdout.split()
+
+
+def containers():
+    """Each running container with the time it was started at, but for those of Testcontainers, which end by themselves."""
+    found = {}
+    for each in docker("ps", "--quiet", "--no-trunc"):
+        done = subprocess.run(["docker", "inspect", each], capture_output=True, text=True)
+        if done.returncode == 0:
+            details = json.loads(done.stdout)[0]
+            if "org.testcontainers" not in (details["Config"]["Labels"] or {}):
+                found[each] = (details["Name"], details["State"]["StartedAt"])
+    return found
+
+
+def left(session, container, volume):
+    label = f"label=org.testcontainers.session-id={session}"
+    found = docker("ps", "--all", "--quiet", "--no-trunc", "--filter", label)
+    found += docker("network", "ls", "--quiet", "--filter", label)
+    found += docker("volume", "ls", "--quiet", "--filter", label)
+    found += [each for each in docker("ps", "--all", "--quiet", "--no-trunc") if each == container]
+    found += [each for each in docker("volume", "ls", "--quiet") if each == volume]
+    return found
+
+
+def seconds_until_nothing_is_left(names):
+    start = time.monotonic()
+    while found := left(*names):
+        if time.monotonic() - start > LIMIT:
+            print("  LEFT:", *found)
+            return None
+        time.sleep(0.2)
+    return time.monotonic() - start
+
+
+@contextlib.contextmanager
+def image(arguments, code):
+    """A process of the image, which does not outlive this script."""
+    command = [arguments.vm, "--headless", arguments.image, "eval", code]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        yield process
+    finally:
+        process.kill()
+        process.wait()
+
+
+def next_line(process, word):
+    """The words after `word` in the next line the example says."""
+    for line in process.stdout:
+        words = line.split()
+        if words and words[0] in ("started", "ended"):
+            if words[0] == word:
+                return words[1:]
+            break
+    raise SystemExit(f"The example did not say {word!r}")
+
+
+def started(process, ending):
+    selector, *names = next_line(process, "started")
+    assert selector == ending
+    assert len(left(*names)) == 4, "a container, its network and its volume are there while the test runs"
+    return names
+
+
+def play_in_one_image(arguments, ending):
+    with tempfile.TemporaryDirectory() as answers:
+        code = f"TCEndingExample play: #{ending} times: {arguments.times} answersIn: '{answers}'"
+        with image(arguments, code) as process:
+            for index in range(arguments.times):
+                names = started(process, ending)
+                next_line(process, "ended")
+                yield seconds_until_nothing_is_left(names)
+                pathlib.Path(answers, f"{ending}-{index + 1}").touch()
+            process.wait()
+
+
+def play_in_one_image_each(arguments, ending):
+    for _ in range(arguments.times):
+        with image(arguments, f"TCEndingExample playOnce: #{ending}") as process:
+            names = started(process, ending)
+            if ending == "isKilled":
+                process.kill()
+            process.wait()
+            yield seconds_until_nothing_is_left(names)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("vm")
+    parser.add_argument("image")
+    parser.add_argument("--times", type=int, default=10)
+    arguments = parser.parse_args()
+    before = containers()
+    good = True
+    for ending in IN_ONE_IMAGE + ONE_IMAGE_EACH:
+        play = play_in_one_image if ending in IN_ONE_IMAGE else play_in_one_image_each
+        seconds = list(play(arguments, ending))
+        gone = [each for each in seconds if each is not None]
+        good = good and len(gone) == arguments.times
+        slowest = f", the slowest after {max(gone):.1f} s" if gone else ""
+        print(f"{ending}: nothing left {len(gone)} of {arguments.times} times{slowest}", flush=True)
+    after = containers()
+    same = [each for each in before if after.get(each) == before[each]]
+    print(f"{len(same)} of the {len(before)} containers that ran before still run, with the same start time")
+    for each in before.keys() - set(same):
+        good = False
+        print("  CHANGED:", *before[each])
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

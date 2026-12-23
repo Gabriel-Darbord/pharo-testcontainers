@@ -1,0 +1,140 @@
+{
+  "images": {
+    "alpine": "alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+    "nginx": "nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "missing": "testcontainers-example/no-such-image:1.0"
+  },
+  "scenarios": [
+    { "name": "the image alone",
+      "containers": [ { "image": "nginx" } ],
+      "then": [ { "container": 0, "run": [ "cat", "/etc/hostname" ], "ignoreOutput": true } ] },
+
+    { "name": "a command with spaces and quotes in its arguments",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "for each in \"$@\"; do echo \"<$each>\"; done; sleep 600", "sh", "one two", "it's \"three\"" ], "wait": [ { "log": "three" } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "environment",
+      "containers": [ { "image": "alpine", "command": [ "sleep", "600" ], "environment": { "PLAIN": "value", "SPACES": "a b  c", "EQUALS": "a=b=c", "EMPTY": "", "ACCENT": "déjà vu", "LINES": "one\ntwo" } } ],
+      "then": [ { "container": 0, "run": [ "sh", "-c", "for each in PLAIN SPACES EQUALS EMPTY ACCENT LINES; do printenv $each; done" ] } ] },
+
+    { "name": "one port",
+      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "port": 80 } ] } ],
+      "then": [ { "container": 0, "http": "/", "port": 80 }, { "container": 0, "portOnHost": 80 } ] },
+
+    { "name": "several ports, one of them UDP",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "nc -lk -p 81 -e echo first & nc -lk -p 82 -e echo second & sleep 600" ], "ports": [ 81, 82, "53/udp" ], "wait": [ { "port": 81 }, { "port": 82 } ] } ],
+      "then": [ { "container": 0, "portOnHost": 81 }, { "container": 0, "portOnHost": 82 } ] },
+
+    { "name": "copied files",
+      "containers": [ { "image": "alpine", "command": [ "sleep", "600" ], "files": [
+          { "path": "/etc/text file", "text": "déjà\nvu" },
+          { "path": "/new/directory/bytes", "bytes": [ 0, 1, 10, 13, 255 ] },
+          { "path": "/bin/program", "text": "#!/bin/sh\necho it runs\n", "mode": 493 } ] } ],
+      "then": [ { "container": 0, "run": [ "cat", "/etc/text file" ] },
+                { "container": 0, "run": [ "od", "-An", "-tu1", "/new/directory/bytes" ] },
+                { "container": 0, "run": [ "program" ] },
+                { "container": 0, "run": [ "stat", "-c", "%a %u %g %s", "/etc/text file", "/bin/program" ] },
+                { "container": 0, "file": "/new/directory/bytes" } ] },
+
+    { "name": "a copied file is there when the program starts",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "cat /start; sleep 600" ], "files": [ { "path": "/start", "text": "read at the start\n" } ], "wait": [ { "log": "read at the start" } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "commands run inside",
+      "containers": [ { "image": "alpine", "command": [ "sleep", "600" ] } ],
+      "then": [ { "container": 0, "run": [ "echo", "a  b", "$HOME" ] },
+                { "container": 0, "run": [ "sh", "-c", "echo to the errors >&2; exit 3" ] },
+                { "container": 0, "run": [ "no-such-program" ], "ignoreOutput": true },
+                { "container": 0, "run": [ "seq", "1", "20000" ] } ] },
+
+    { "name": "output and errors apart in the log",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo out; echo err >&2; echo done; sleep 600" ], "wait": [ { "log": "done" }, { "log": "err" } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "a label of the user",
+      "containers": [ { "image": "alpine", "command": [ "sleep", "600" ], "labels": { "com.example.purpose": "comparison" } } ],
+      "then": [] },
+
+    { "name": "two containers on a network",
+      "containers": [ { "image": "nginx", "network": true, "alias": "web", "ports": [ 80 ], "files": [ { "path": "/usr/share/nginx/html/index.html", "text": "hello from web" } ], "wait": [ { "port": 80 } ] },
+                      { "image": "alpine", "network": true, "alias": "client", "command": [ "sleep", "600" ] } ],
+      "then": [ { "container": 1, "run": [ "wget", "-qO-", "http://web/" ] },
+                { "container": 0, "run": [ "sh", "-c", "getent hosts client > /dev/null && echo found" ] } ] },
+
+    { "name": "two containers without a network do not find each other",
+      "containers": [ { "image": "nginx", "alias": "web" }, { "image": "alpine", "command": [ "sleep", "600" ] } ],
+      "then": [ { "container": 1, "run": [ "wget", "-T2", "-qO-", "http://web/" ], "ignoreOutput": true } ] },
+
+    { "name": "wait for a port that opens late",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "sleep 2; date +%s > /opened; exec nc -lk -p 81 -e echo first" ], "ports": [ 81 ], "wait": [ { "port": 81 } ] } ],
+      "then": [ { "container": 0, "run": [ "sh", "-c", "test -s /opened && echo open" ] } ] },
+
+    { "name": "wait for a line of the log",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "sleep 1; echo ready; sleep 600" ], "wait": [ { "log": "ready" } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "wait for the same line twice",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo ready; sleep 1; echo ready; sleep 600" ], "wait": [ { "log": "ready", "times": 2 } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "wait for a regular expression in the log",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo started in x ms; sleep 1; echo started in 12 ms; sleep 600" ], "wait": [ { "regex": "started in [0-9]+ ms" } ] } ],
+      "then": [ { "container": 0, "log": true } ] },
+
+    { "name": "wait for an HTTP answer",
+      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "http": "/", "port": 80 } ] } ],
+      "then": [ { "container": 0, "http": "/", "port": 80 } ] },
+
+    { "name": "wait for an HTTP status",
+      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "http": "/nothing", "port": 80, "status": 404 } ] } ],
+      "then": [ { "container": 0, "http": "/nothing", "port": 80 } ] },
+
+    { "name": "wait for a command that succeeds",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "sleep 1; touch /ready; sleep 600" ], "wait": [ { "command": [ "test", "-f", "/ready" ] } ] } ],
+      "then": [ { "container": 0, "run": [ "ls", "/ready" ] } ] },
+
+    { "name": "wait for the health check",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "sleep 1; touch /ready; sleep 600" ], "health": { "command": "test -f /ready", "interval": 500 }, "wait": [ { "health": true } ] } ],
+      "then": [ { "container": 0, "run": [ "ls", "/ready" ] } ] },
+
+    { "name": "wait for two conditions",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo first; sleep 1; touch /second; sleep 600" ], "wait": [ { "log": "first" }, { "command": [ "test", "-f", "/second" ] } ] } ],
+      "then": [ { "container": 0, "run": [ "ls", "/second" ] } ] },
+
+    { "name": "a container that stops early, waiting for the log",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "wait": [ { "log": "ready" } ], "limit": 10 } ],
+      "then": [] },
+
+    { "name": "a container that stops early, waiting for a port",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 10 } ],
+      "then": [] },
+
+    { "name": "a container that stops early, waiting for a command",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "wait": [ { "command": [ "test", "-f", "/ready" ] } ], "limit": 10 } ],
+      "then": [] },
+
+    { "name": "a container that stops early, waiting for its health check",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "health": { "command": "true", "interval": 60000 }, "wait": [ { "health": true } ], "limit": 10 } ],
+      "then": [] },
+
+    { "name": "a wait for the log that runs out of time",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo not yet; sleep 600" ], "wait": [ { "log": "ready" } ], "limit": 3 } ],
+      "then": [] },
+
+    { "name": "a wait for a port that runs out of time",
+      "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo not yet; sleep 600" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 3 } ],
+      "then": [] },
+
+    { "name": "a wait for an HTTP answer that runs out of time",
+      "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "http": "/nothing", "port": 80, "status": 200 } ], "limit": 3 } ],
+      "then": [] },
+
+    { "name": "a missing image",
+      "containers": [ { "image": "missing", "command": [ "true" ] } ],
+      "then": [] },
+
+    { "name": "a program that is not in the image",
+      "containers": [ { "image": "alpine", "command": [ "no-such-program" ] } ],
+      "then": [] }
+  ]
+}

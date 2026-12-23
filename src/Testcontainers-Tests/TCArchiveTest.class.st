@@ -32,7 +32,7 @@ TCArchiveTest >> testFileOfAnySize [
 TCArchiveTest >> testPathLongerThanAHeader [
 
 	| path archive |
-	path := '/' , ('directory/' repeat: 20) , 'file'.
+	path := '/{1}file' format: { ('directory/' repeat: 20) }.
 	archive := TCArchive new
 		           add: #[ 1 2 3 ] at: path mode: 8r644;
 		           contents.

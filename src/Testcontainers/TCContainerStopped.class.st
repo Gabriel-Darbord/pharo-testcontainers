@@ -16,8 +16,7 @@ Class {
 { #category : 'signaling' }
 TCContainerStopped class >> signalFor: aContainer waitingFor: aWait [
 
-	^ self
-		  signalFor: aContainer
-		  waitingFor: aWait
-		  what: ' stopped with the exit code ' , ((aContainer details at: 'State') at: 'ExitCode') asString , ' before it was ready'
+	| exitCode |
+	exitCode := (aContainer details at: 'State') at: 'ExitCode'.
+	^ self signalFor: aContainer waitingFor: aWait what: (' stopped with the exit code {1} before it was ready' format: { exitCode })
 ]

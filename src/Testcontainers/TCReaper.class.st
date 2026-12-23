@@ -121,16 +121,14 @@ TCReaper >> signalNotStartedBecause: aReason [
 
 { #category : 'operations' }
 TCReaper >> start [
-	"Return once Ryuk knows the label of the session. From then on, whatever happens to this image, what has that label is removed."
+	"Return once Ryuk knows the label of the session. From then on, whatever happens to this image, what has that label is removed. Without Docker, that is what the error says, not that Ryuk did not start."
 
 	[
-		self startContainer.
-		self connectWithin: 10 seconds ]
-		on: TCError
-		do: [ :error |
-				self removeContainer.
-				(error isKindOf: TCDockerUnavailable) ifTrue: [ error pass ].
-				self signalNotStartedBecause: error messageText ]
+		[
+			self startContainer.
+			self connectWithin: 10 seconds ]
+			on: TCError - TCDockerUnavailable
+			do: [ :error | self signalNotStartedBecause: error messageText ] ] ifCurtailed: [ self removeContainer ]
 ]
 
 { #category : 'private' }
