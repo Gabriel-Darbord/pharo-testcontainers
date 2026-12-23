@@ -43,7 +43,8 @@ the time is over, even when it goes on writing.
 ## When it goes wrong
 
 A container that stops while the library waits is a `TCContainerStopped` at once,
-not at the end of the time limit. A container that is not ready in time is a
+not at the end of the time limit. A look that goes on although the container stopped is
+ended some seconds later. A container that is not ready in time is a
 `TCWaitTimedOut`. Both show the last lines of the log, and the second one also says
 what the last look saw that had the time to end. The container is then removed.
 

@@ -28,13 +28,13 @@ TCWait >> description [
 
 { #category : 'private' }
 TCWait >> isMetBy: aContainer before: aDeadline [
-	"Look once, and end the look when the time is over, even when what is looked at goes on answering. A look that was ended says less than the one before, so what that one saw is kept. The second more leaves the end of the look to this method."
+	"Look once, and end the look when the time is over, even when what is looked at goes on answering. The second more leaves the end of the look to this method."
 
 	| seconds |
 	seconds := aDeadline secondsLeft.
-	^ [ self isMetBy: aContainer within: seconds + 1 ] valueWithin: seconds seconds onTimeout: [
-			  observation ifNil: [ observation := 'the look did not end in time' ].
-			  false ]
+	^ [ self whileNotStopped: aContainer do: [ self isMetBy: aContainer within: seconds + 1 ] ]
+		  valueWithin: seconds seconds
+		  onTimeout: [ self lookDidNotEnd ]
 ]
 
 { #category : 'testing' }
@@ -42,6 +42,14 @@ TCWait >> isMetBy: aContainer within: seconds [
 	"Look at the container once, and answer whether the condition is met. I am ended when the time limit is over. The number of seconds is for what has a time limit of its own, such as a connection."
 
 	^ self subclassResponsibility
+]
+
+{ #category : 'private' }
+TCWait >> lookDidNotEnd [
+	"A look that was ended says less than the one before, so what that one saw is kept."
+
+	observation ifNil: [ observation := 'the look did not end in time' ].
+	^ false
 ]
 
 { #category : 'private' }
@@ -88,4 +96,35 @@ TCWait >> waitUntilReady: aContainer [
 		wasRunning ifFalse: [ TCContainerStopped signalFor: aContainer waitingFor: self ].
 		deadline isOver ifTrue: [ TCWaitTimedOut signalFor: aContainer waitingFor: self after: limit ].
 		100 milliSeconds wait ] repeat
+]
+
+{ #category : 'private' }
+TCWait >> waitUntilStopped: aContainer [
+	"When Docker does not say how the container is, whoever looks at it finds that out too."
+
+	[
+		1 second wait.
+		[ aContainer isRunning ]
+			on: Error
+			do: [ true ] ] whileTrue
+]
+
+{ #category : 'private' }
+TCWait >> whileNotStopped: aContainer do: aBlock [
+	"Evaluate aBlock, which looks at the container. A look may never end when the container stops at that moment: Docker then can leave the start of a command without an end. So another process asks for the state of the container, and ends the look some seconds after the container stopped. That is time enough to read a log."
+
+	| process stopped watcher |
+	process := Processor activeProcess.
+	stopped := TimedOut new.
+	watcher := [
+		           self waitUntilStopped: aContainer.
+		           5 seconds wait.
+		           process signalException: stopped ] fork.
+	^ [
+		  aBlock
+			  on: TimedOut
+			  do: [ :signal |
+					  signal == stopped
+						  ifTrue: [ self lookDidNotEnd ]
+						  ifFalse: [ signal pass ] ] ] ensure: [ watcher terminate ]
 ]

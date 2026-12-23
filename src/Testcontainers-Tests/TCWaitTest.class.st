@@ -78,6 +78,21 @@ TCWaitTest >> testCommandThatNeverSucceeds [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testContainerThatStopsDuringALook [
+	"A look may never end when the container stops at that moment. Here the condition is what does not end."
+
+	self shouldEndEarly: [
+			self
+				should: [
+						(TCContainer image: TCTestImages nginx)
+							command: 'nginx; sleep 2; echo no luck; exit 7';
+							waitFor: ((TCWaitForHttp path: '/' port: 80) condition: [ :response | 1 hour wait ]);
+							start ]
+				raise: TCContainerStopped
+				saying: #( 'exit code 7' 'no luck' ) ]
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testHealthCheck [
 
 	| container |

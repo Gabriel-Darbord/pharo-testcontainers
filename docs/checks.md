@@ -28,7 +28,8 @@ four, or the number given with `--at-once`.
 python checks/two_at_once.py --times 10 VM my.image
 ```
 
-It runs the tests of the library in two images at the same time.
+It runs the tests of the library in two images at the same time. When a test fails, it
+prints the exceptions of all tests that failed. Some examples in the tests fail on purpose.
 
 ## The same as testcontainers-python
 

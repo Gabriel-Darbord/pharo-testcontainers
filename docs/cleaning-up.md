@@ -30,6 +30,10 @@ session, and pins its image by version and digest. It sends its label to Ryuk on
 connection that stays open. When the connection closes, for whatever reason, Ryuk
 waits ten seconds, removes all that carries the label, and then itself.
 
+One moment is not covered. When the virtual machine is killed after it created the
+container of Ryuk and before it started it, this container stays. It never ran, and
+nothing else of the session exists yet.
+
 When Ryuk is gone although the image still runs, the next container that starts
 brings a new one.
 
