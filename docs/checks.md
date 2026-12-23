@@ -49,7 +49,8 @@ python checks/compare.py pharo.json python.json
 
 It prints each difference with its reason. It fails on a difference without one, also when
 one side saw something else than its reason is about, and when a side did not look at all the
-containers. `checks/test_compare.py` tests that.
+containers. The table also says which scenarios end with an error. So the program fails when
+both sides see the same error where there should be none. `checks/test_compare.py` tests that.
 
 These are the differences in what a test sees:
 

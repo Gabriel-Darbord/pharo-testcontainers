@@ -104,38 +104,47 @@
 
     { "name": "a container that stops early, waiting for the log",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "wait": [ { "log": "ready" } ], "limit": 10 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "stopped early", "showsLog": true, "beforeTheLimit": true } },
 
     { "name": "a container that stops early, waiting for a port",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; sleep 1; exit 7" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 10 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "stopped early", "showsLog": true, "beforeTheLimit": true } },
 
     { "name": "a container that stops early, waiting for a command",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "wait": [ { "command": [ "test", "-f", "/ready" ] } ], "limit": 10 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "stopped early", "showsLog": true, "beforeTheLimit": true } },
 
     { "name": "a container that stops early, waiting for its health check",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo it goes wrong; exit 7" ], "health": { "command": "true", "interval": 60000 }, "wait": [ { "health": true } ], "limit": 10 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "stopped early", "showsLog": true, "beforeTheLimit": true } },
 
     { "name": "a wait for the log that runs out of time",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo not yet; sleep 600" ], "wait": [ { "log": "ready" } ], "limit": 3 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "out of time", "showsLog": true, "beforeTheLimit": false } },
 
     { "name": "a wait for a port that runs out of time",
       "containers": [ { "image": "alpine", "command": [ "sh", "-c", "echo not yet; sleep 600" ], "ports": [ 81 ], "wait": [ { "port": 81 } ], "limit": 3 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "out of time", "showsLog": true, "beforeTheLimit": false } },
 
     { "name": "a wait for an HTTP answer that runs out of time",
       "containers": [ { "image": "nginx", "ports": [ 80 ], "wait": [ { "http": "/nothing", "port": 80, "status": 200 } ], "limit": 3 } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "out of time", "showsLog": false, "beforeTheLimit": false } },
 
     { "name": "a missing image",
       "containers": [ { "image": "missing", "command": [ "true" ] } ],
-      "then": [] },
+      "then": [],
+      "error": { "kind": "missing image", "showsLog": false, "beforeTheLimit": true } },
 
     { "name": "a program that is not in the image",
       "containers": [ { "image": "alpine", "command": [ "no-such-program" ] } ],
-      "then": [] }
+      "then": [],
+      "error": { "kind": "refused by Docker", "showsLog": false, "beforeTheLimit": true } }
   ]
 }

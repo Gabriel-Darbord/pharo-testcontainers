@@ -29,7 +29,8 @@ def seen(side, inspected):
     result = []
     for scenario in TABLE["scenarios"]:
         explained = compare.EXPLAINED_SCENARIOS.get(scenario["name"])
-        outcome = explained[side] if explained else {"error": None, "results": [{"exitCode": 0}] * len(scenario["then"])}
+        error = scenario.get("error")
+        outcome = explained[side] if explained else {"error": error, "results": [] if error else [{"exitCode": 0}] * len(scenario["then"])}
         result.append({
             "name": scenario["name"],
             **outcome,
@@ -73,6 +74,27 @@ class CompareTest(unittest.TestCase):
 
     def test_another_result_than_the_explained_one(self):
         self.scenario(self.pharo, "wait for a port that opens late")["results"][0]["exitCode"] = 2
+        self.assertEqual(self.found(), 1)
+
+    def test_same_unexpected_error_on_both_sides(self):
+        for side in self.pharo, self.python:
+            side[0].update(compare.failed("missing image", False, True), inspect=[])
+        self.assertEqual(self.found(), 1)
+
+    def test_same_unexpected_error_in_all_scenarios(self):
+        for side in self.pharo, self.python:
+            for each in side:
+                each.update(compare.failed("missing image", False, True), inspect=[])
+        self.assertEqual(self.found(), len(TABLE["scenarios"]) - 1)
+
+    def test_expected_error_that_no_side_saw(self):
+        for side in self.pharo, self.python:
+            self.scenario(side, "a missing image")["error"] = None
+        self.assertGreater(self.found(), 0)
+
+    def test_explained_scenario_that_goes_wrong_in_the_same_way(self):
+        for side in self.pharo, self.python:
+            self.scenario(side, "wait for the same line twice")["results"][0]["output"] = "ready\n"
         self.assertEqual(self.found(), 1)
 
     def test_container_without_the_label_of_the_session(self):

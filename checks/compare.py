@@ -3,7 +3,8 @@
     python compare.py pharo.json python.json
 
 A difference is explained only when both sides saw exactly what is written below. The
-exit code is 1 when there is another one, or when something was not looked at.
+exit code is 1 when there is another one, when something was not looked at, or when both
+sides saw an error that the table does not expect.
 """
 
 import json
@@ -29,7 +30,7 @@ EXPLAINED_FIELDS = [
     (r"Config\.Labels\.org\.testcontainers\.lang", "pharo", "python", OWN_LABELS),
     (r"Config\.Labels\.org\.testcontainers\.session-id", IDENTIFIER, IDENTIFIER, OWN_LABELS),
     (r"Config\.Labels\.org\.testcontainers\.version", "absent", r"4\.15\.0", OWN_LABELS),
-    (r"HostConfig\.PortBindings\..*\.HostPort", "32768-49151", "", "Pharo asks for a port that macOS and Windows do not give to their programs, Python for any"),
+    (r"HostConfig\.PortBindings\..*\.HostPort", r"\d{5}-\d{5}", "", "Pharo asks for one of some ports that no other program has, Python for any"),
     (r"Config\.AttachStd(out|err)", "False", "True", "docker-py asks for the streams when it creates a container, but does not read them; the program sees no difference"),
 ]
 
@@ -111,6 +112,14 @@ def outcome(seen):
     return {"error": seen["error"], "results": seen["results"]}
 
 
+def is_expected(scenario, seen):
+    """Whether an outcome that both sides saw is the right one. Two sides can also go wrong in the same way, for
+    example when Docker cannot download an image."""
+    if scenario["name"] in EXPLAINED_SCENARIOS:
+        return outcome(seen) == EXPLAINED_SCENARIOS[scenario["name"]][0]
+    return seen["error"] == scenario.get("error")
+
+
 def missing(scenario, seen):
     """What the scenario asks for and nobody looked at. After an error there is nothing to look at."""
     expected = {"results": len(scenario["then"]), "inspect": len(scenario["containers"])}
@@ -157,7 +166,10 @@ def compare(table, pharo, python):
                  for path, mine, theirs in field_differences(one, other)]
         fields += sum(len(fields_of(each)) for each in one["inspect"])
         if outcome(one) == outcome(other):
-            same += 1
+            if is_expected(scenario, one):
+                same += 1
+            else:
+                unexplained.append((name, "both saw the same, but not what was expected", outcome(one), outcome(other)))
         else:
             found.append((name, outcome(one), outcome(other), reason_for_outcome(name, outcome(one), outcome(other))))
         for where, mine, theirs, reason in found:
