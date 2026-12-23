@@ -1,7 +1,7 @@
 "
 I read the body of an HTTP response whose header was read before. I answer its bytes, whatever their type and their number, or signal ConnectionClosed when the connection ends before the body does. Zinc answers what came until then in some of these cases, and refuses a large body.
 
-Without a length and without chunks, the end of the connection is the end of the body. Nothing then tells whether something is missing. I do not decompress.
+Some answers have no body, whatever their header says, such as 204 No Content. Without a length and without chunks, the end of the connection is the end of the body. Nothing then tells whether something is missing. I do not decompress.
 
 	response := ZnResponse readHeaderFrom: stream.
 	(TCHttpBody of: response on: stream) bytes
@@ -10,8 +10,8 @@ Class {
 	#name : 'TCHttpBody',
 	#superclass : 'Object',
 	#instVars : [
-		'headers',
-		'stream'
+		'stream',
+		'response'
 	],
 	#category : 'Testcontainers-Docker',
 	#package : 'Testcontainers',
@@ -23,16 +23,17 @@ TCHttpBody class >> of: aResponse on: aStream [
 	"aStream is binary, and is just after the header of aResponse."
 
 	^ self new
-		  setHeaders: aResponse headers stream: aStream;
+		  setResponse: aResponse stream: aStream;
 		  yourself
 ]
 
 { #category : 'accessing' }
 TCHttpBody >> bytes [
 
+	self isNeverSent ifTrue: [ ^ #[  ] ].
 	self isChunked ifTrue: [ ^ self chunks ].
-	^ headers hasContentLength
-		  ifTrue: [ self next: headers contentLength ]
+	^ response headers hasContentLength
+		  ifTrue: [ self next: response headers contentLength ]
 		  ifFalse: [ stream upToEnd ]
 ]
 
@@ -52,7 +53,14 @@ TCHttpBody >> chunks [
 { #category : 'testing' }
 TCHttpBody >> isChunked [
 
-	^ (headers at: 'Transfer-Encoding' ifAbsent: [ '' ]) asString asLowercase includesSubstring: 'chunked'
+	^ (response headers at: 'Transfer-Encoding' ifAbsent: [ '' ]) asString asLowercase includesSubstring: 'chunked'
+]
+
+{ #category : 'testing' }
+TCHttpBody >> isNeverSent [
+	"An answer with one of these statuses ends with its header. A connection that stays open would keep a reader waiting. The header can still give a length: the one that the body of another answer would have."
+
+	^ response isInformational or: [ response isNoContent or: [ response isNotModified ] ]
 ]
 
 { #category : 'private' }
@@ -79,9 +87,9 @@ TCHttpBody >> nextChunkSize [
 ]
 
 { #category : 'initialization' }
-TCHttpBody >> setHeaders: aZnHeaders stream: aStream [
+TCHttpBody >> setResponse: aResponse stream: aStream [
 
-	headers := aZnHeaders.
+	response := aResponse.
 	stream := aStream
 ]
 

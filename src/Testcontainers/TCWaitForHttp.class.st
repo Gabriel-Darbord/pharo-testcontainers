@@ -13,8 +13,7 @@ Class {
 		'port',
 		'path',
 		'condition',
-		'needsBody',
-		'patience'
+		'needsBody'
 	],
 	#category : 'Testcontainers-Waiting',
 	#package : 'Testcontainers',
@@ -31,11 +30,12 @@ TCWaitForHttp class >> path: aPath port: aPort [
 
 { #category : 'private' }
 TCWaitForHttp >> bytesOf: aResponse from: aStream [
-	"Zinc has begun to decompress a body when it has read the header. That ends in an error of any kind when the body is cut."
 
-	^ (aResponse headers at: 'Content-Encoding' ifAbsent: [ '' ]) = 'gzip'
-		  ifTrue: [ aResponse entity stream upToEnd asByteArray ]
-		  ifFalse: [ (TCHttpBody of: aResponse on: aStream) bytes ]
+	| bytes |
+	bytes := (TCHttpBody of: aResponse on: aStream) bytes.
+	^ (bytes isNotEmpty and: [ (aResponse headers at: 'Content-Encoding' ifAbsent: [ '' ]) = 'gzip' ])
+		  ifTrue: [ (GZipReadStream on: bytes) upToEnd asByteArray ]
+		  ifFalse: [ bytes ]
 ]
 
 { #category : 'accessing' }
@@ -54,13 +54,13 @@ TCWaitForHttp >> description [
 
 { #category : 'private' }
 TCWaitForHttp >> getFrom: aHost port: aPort within: seconds [
-	"A redirection is an answer as any other. The seconds are for the connection and for each time the service is silent, not for the whole answer."
+	"A redirection is an answer as any other. Only the header is read by Zinc, which would begin to read a body even where there is none."
 
 	| client |
 	client := ZnClient new.
 	^ [
 		  client
-			  streaming: true;
+			  reader: [ :stream | ZnResponse readHeaderFrom: stream ];
 			  followRedirects: false;
 			  numberOfRetries: 0;
 			  timeout: seconds;
@@ -81,17 +81,22 @@ TCWaitForHttp >> initialize [
 
 { #category : 'testing' }
 TCWaitForHttp >> isMetBy: aContainer within: seconds [
-	"Whatever goes wrong while the answer is read, there was no whole one. The service may give it the next time. An error of the condition goes to the user."
+	"A service that starts can lose a request, so another one is sent when no answer comes. An error of the condition goes to the user."
 
-	| hostPort response |
+	| hostPort |
 	hostPort := aContainer portFor: port ifAbsent: [ ^ false ].
-	response := [
-		            [ self getFrom: aContainer host port: hostPort within: (seconds min: patience) ]
-			            on: ConnectionTimedOut
-			            do: [ ^ self wasSilent ] ]
-		            on: Error
-		            do: [ :error | ^ self notYet: 'there was no whole HTTP answer, but ' , error class name ].
-	^ (condition value: response) or: [ self notYet: 'the answer had the status ' , response code asString ]
+	^ TCRepeatedRequest new
+		  request: [ self tryToGetFrom: aContainer host port: hostPort within: seconds ];
+		  onSilence: [ :passed | self noAnswerAfter: passed ];
+		  isAnsweredWithin: seconds
+		  by: [ :response | (condition value: response) or: [ self notYet: 'the answer had the status ' , response code asString ] ]
+]
+
+{ #category : 'private' }
+TCWaitForHttp >> noAnswerAfter: seconds [
+
+	self notYet:
+		(String streamContents: [ :stream | stream << 'there was no whole HTTP answer after ' << seconds asString << ' seconds' ])
 ]
 
 { #category : 'initialization' }
@@ -113,7 +118,7 @@ TCWaitForHttp >> readBodyOf: aResponse from: aStream [
 
 	| type bytes |
 	type := aResponse contentType ifNil: [ ZnMimeType textPlain ].
-	bytes := aResponse entity ifNil: [ #[  ] ] ifNotNil: [ self bytesOf: aResponse from: aStream ].
+	bytes := self bytesOf: aResponse from: aStream.
 	aResponse entity: (type isBinary
 			 ifTrue: [ ZnByteArrayEntity with: bytes type: type ]
 			 ifFalse: [
@@ -145,18 +150,13 @@ TCWaitForHttp >> textOf: bytes encodedIn: aName [
 		  do: [ bytes decodeWith: 'iso-8859-1' ]
 ]
 
-{ #category : 'operations' }
-TCWaitForHttp >> waitUntilReady: aContainer [
-	"A request can get lost while the service starts. So the first one waits a few seconds only, and each one that got no answer gives the next one more time."
-
-	patience := 5.
-	^ super waitUntilReady: aContainer
-]
-
 { #category : 'private' }
-TCWaitForHttp >> wasSilent [
+TCWaitForHttp >> tryToGetFrom: aHost port: aPort within: seconds [
+	"Whatever goes wrong while the answer is read, there was no whole one. The service may give it the next time."
 
-	self notYet: (String streamContents: [ :stream | stream << 'the service was silent for ' << patience asString << ' seconds' ]).
-	patience := patience * 2.
-	^ false
+	^ [ self getFrom: aHost port: aPort within: seconds ]
+		  on: Error
+		  do: [ :error |
+				  self notYet: 'there was no whole HTTP answer, but ' , error class name.
+				  nil ]
 ]

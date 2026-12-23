@@ -40,9 +40,11 @@ count.
 The limit is for the whole wait. A command or an HTTP answer that has begun is ended when
 the time is over, even when it goes on writing.
 
-An HTTP request can get lost while the service starts. So when nothing comes for five seconds,
-the library asks again, and then waits twice as long each time. An answer that comes slowly
-is not ended by this.
+An HTTP request can get lost while the service starts. So when there is no whole answer after
+five seconds, the library sends another request, and then waits twice as long each time. The
+earlier requests stay open, and the first right answer to any of them counts. So a service that
+is slow to answer is ready as soon as one answer fits in the time limit, but it can get several
+requests at the same time.
 
 A wait for an HTTP status does not read the body of the answer. A `condition:` receives the
 whole body, in memory. A text that does not fit its encoding is read as Latin-1. An answer
@@ -108,3 +110,13 @@ When Docker refuses what the look asks for, as it does while a container stops, 
 condition is not met yet. Any other error in the look goes to whoever sent `start`, unless
 the container stopped: that is then the `TCContainerStopped`. So handle the errors that
 only mean "not yet", such as a refused connection, and answer false.
+
+A look can also use the conditions of the library: each of them answers `isMetBy:within:`. Here,
+one of two addresses is enough. The container does not know these inner conditions, so expose
+their ports yourself:
+
+```smalltalk
+isMetBy: aContainer within: seconds
+	^ #( '/health' '/' ) anySatisfy: [ :path |
+		(TCWaitForHttp path: path port: 80) isMetBy: aContainer within: 5 ]
+```

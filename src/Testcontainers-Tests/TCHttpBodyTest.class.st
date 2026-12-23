@@ -12,9 +12,25 @@ Class {
 { #category : 'helpers' }
 TCHttpBodyTest >> bodyOf: aString [
 
-	| stream |
-	stream := ('HTTP/1.1 200 OK<r><n>' , aString) expandMacros asByteArray readStream.
+	^ self bodyOf: aString status: '200 OK'
+]
+
+{ #category : 'helpers' }
+TCHttpBodyTest >> bodyOf: aString status: aStatus [
+
+	| answer stream |
+	answer := String streamContents: [ :out | out << 'HTTP/1.1 ' << aStatus << '<r><n>' << aString ].
+	stream := answer expandMacros asByteArray readStream.
 	^ (TCHttpBody of: (ZnResponse readHeaderFrom: stream) on: stream) bytes asString
+]
+
+{ #category : 'tests' }
+TCHttpBodyTest >> testAnswerWithoutBody [
+	"Whatever the header says, what comes next is not its body."
+
+	#( '100 Continue' '204 No Content' '304 Not Modified' ) do: [ :status |
+			#( 'Server: test<r><n><r><n>more' 'Content-Length: 50<r><n><r><n>more' 'Transfer-Encoding: chunked<r><n><r><n>more' ) do: [
+				:each | self assert: (self bodyOf: each status: status) equals: '' ] ]
 ]
 
 { #category : 'tests' }

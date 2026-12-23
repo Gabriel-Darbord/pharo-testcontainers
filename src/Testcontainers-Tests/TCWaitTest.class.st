@@ -254,6 +254,40 @@ TCWaitTest >> testHttpAnswerThatIsNoText [
 ]
 
 { #category : 'tests' }
+TCWaitTest >> testHttpAnswerWithoutBody [
+	"The connection stays open after it, so nothing tells a condition that no body comes, except the status."
+
+	| bodies |
+	bodies := OrderedCollection new.
+	self shouldEndEarly: [
+			| container |
+			container := (TCContainer image: TCTestImages nginx)
+				             copy: 'server { listen 80; location /empty { return 204; } location /same { return 304; } }'
+				             to: '/etc/nginx/conf.d/default.conf';
+				             timeLimit: 10 minutes;
+				             yourself.
+			#( '/empty' 204 '/same' 304 ) pairsDo: [ :path :status |
+					container waitFor: ((TCWaitForHttp path: path port: 80) condition: [ :response |
+								 bodies add: response contents.
+								 response code = status ]) ].
+			container start ].
+	self assert: bodies asArray equals: #( '' '' )
+]
+
+{ #category : 'tests' }
+TCWaitTest >> testHttpInAConditionOfTheUser [
+	"One of two addresses is enough. The example of docs/waiting.md."
+
+	| container |
+	container := (TCContainer image: TCTestImages nginx)
+		             exposePort: 80;
+		             waitFor: (TCExampleWaitForBlock new block: [ :started |
+					              #( '/none' '/' ) anySatisfy: [ :path | (TCWaitForHttp path: path port: 80) isMetBy: started within: 5 ] ]);
+		             start.
+	self assert: container isRunning
+]
+
+{ #category : 'tests' }
 TCWaitTest >> testHttpServiceThatNeverAnswersItsFirstRequest [
 	"One lost request does not cost the whole time limit. The next answers need seven seconds, which is more than the first request got."
 
