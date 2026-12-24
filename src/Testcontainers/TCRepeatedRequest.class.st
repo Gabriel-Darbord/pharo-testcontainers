@@ -73,15 +73,17 @@ TCRepeatedRequest >> patience: seconds [
 
 { #category : 'private' }
 TCRepeatedRequest >> repeatFor: seconds until: aBlock [
+	"The pause that lasts until the time is over is the last one, also when it ends a moment early."
 
-	| deadline pause |
+	| deadline pause left |
 	deadline := TCDeadline after: seconds seconds.
 	pause := patience.
-	[ deadline isOver ] whileFalse: [
+	[ (left := deadline secondsLeft) > 0 ] whileTrue: [
 			self send.
-			(self isSilentFor: (pause min: deadline secondsLeft))
+			(self isSilentFor: (pause min: left))
 				ifTrue: [
 						silence value: (seconds - deadline secondsLeft) rounded.
+						pause >= left ifTrue: [ ^ false ].
 						pause := pause * 2 ]
 				ifFalse: [
 						(self isNextAcceptedBy: aBlock) ifTrue: [ ^ true ].
