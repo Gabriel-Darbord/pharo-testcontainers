@@ -95,6 +95,18 @@ TCRepeatedRequestTest >> testFirstRequestIsSlowAndTheOthersAreRefused [
 ]
 
 { #category : 'tests' }
+TCRepeatedRequestTest >> testNoRequestWhenTheTimeIsNearlyOver [
+	"The only pause ends a moment before the time limit. Another request would have no time for an answer."
+
+	self deny: (TCExampleEarlyRequest new
+			 request: [
+					 count := count + 1.
+					 1 hour wait ];
+			 isAnsweredWithin: 1 by: [ :answer | true ]).
+	self assert: count equals: 1
+]
+
+{ #category : 'tests' }
 TCRepeatedRequestTest >> testNoRightAnswer [
 	"No other request is open, so there is nothing more to wait for."
 
