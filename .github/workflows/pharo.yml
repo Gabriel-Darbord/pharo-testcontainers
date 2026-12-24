@@ -1,0 +1,56 @@
+name: Pharo
+
+# What ci.yml and optional.yml do on each version of Pharo, written once. The
+# runner has a real Docker, which the tests and the checks use.
+on:
+  workflow_call:
+    inputs:
+      smalltalk:
+        description: The version, as smalltalkCI names it.
+        required: true
+        type: string
+      optional:
+        description: Whether a failure leaves the run green.
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    continue-on-error: ${{ inputs.optional }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
+        with:
+          smalltalk-image: ${{ inputs.smalltalk }}
+      - run: smalltalkci -s ${{ inputs.smalltalk }}
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        timeout-minutes: 15
+      # smalltalkCI saved the image after it loaded the project. The checks need
+      # the virtual machine itself, because one of them ends it by its number.
+      - name: Find the image and the virtual machine
+        id: pharo
+        run: |
+          image=$(find "$HOME" "$RUNNER_WORKSPACE" "$RUNNER_TOOL_CACHE" -name TravisCI.image -print -quit 2>/dev/null)
+          vm=$(find "$(dirname "$image")/../_cache/vms" -path '*/pharo-vm/pharo' -print -quit)
+          test -n "$image" && test -n "$vm"
+          printf 'image=%s\nvm=%s\n' "$image" "$vm" >> "$GITHUB_OUTPUT"
+      - name: Nothing is left after any ending
+        run: python3 checks/nothing_left.py --times 10 "${{ steps.pharo.outputs.vm }}" "${{ steps.pharo.outputs.image }}"
+      - name: Two images at once
+        run: python3 checks/two_at_once.py --times 1 "${{ steps.pharo.outputs.vm }}" "${{ steps.pharo.outputs.image }}"
+      - name: The same as testcontainers-python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet testcontainers==4.15.0
+          "$RUNNER_TEMP/python/bin/python" checks/python_side.py checks/scenarios.json "$RUNNER_TEMP/python.json"
+          "${{ steps.pharo.outputs.vm }}" --headless "${{ steps.pharo.outputs.image }}" eval "TCComparison run: 'checks/scenarios.json' writeTo: '$RUNNER_TEMP/pharo.json'"
+          python3 checks/test_compare.py
+          python3 checks/compare.py "$RUNNER_TEMP/pharo.json" "$RUNNER_TEMP/python.json"

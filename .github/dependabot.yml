@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the commits the workflows pin their actions to current, in one pull
+  # request a month. The images the tests use are pinned by hand: see
+  # docs/development.md.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

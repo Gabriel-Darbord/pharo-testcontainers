@@ -1,0 +1,5 @@
+__pycache__/
+# Pharo writes these where it runs. They hold paths of the machine.
+PharoDebug.log
+crash.dmp
+pharo-local/
